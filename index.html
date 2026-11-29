@@ -743,6 +743,33 @@ kbd{display:inline-block;font-family:var(--font);font-size:11px;padding:1px 6px;
 .term input { flex: 1 1 12em; min-width: 0; border: 0; outline: none; background: #202532; color: #fff; padding: 4px; font: inherit; }
 .term input:focus { box-shadow: inset 0 -2px #9de3be; }
 
+.cmd-layout { height: 100%; min-height: 0; display: flex; flex-direction: column; background: #151821; }
+.cmd-layout .term { height: auto; flex: 1; min-height: 0; min-width: 0; }
+.cmd-course-entry { align-self: flex-start; margin: 8px 12px 0; }
+.cmd-layout.learning { display: grid; grid-template-columns: minmax(260px, 38%) minmax(0, 1fr); }
+.cmd-guide { min-height: 0; overflow: auto; padding: 18px; color: #1e2636; background: #f5f7fb; font-size: 13px; line-height: 1.55; user-select: text; -webkit-user-select: text; }
+.cmd-guide-head, .cmd-guide-actions { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
+.cmd-progress { font-variant-numeric: tabular-nums; color: #4b5264; }
+.cmd-guide label { display: block; margin: 14px 0; }
+.cmd-guide select { display: block; max-width: 100%; width: 100%; padding: 6px; font: inherit; }
+.cmd-instruction h3 { font-size: 19px; line-height: 1.25; margin: 0 0 8px; }
+.cmd-instruction h4 { margin: 12px 0 3px; }
+.cmd-instruction details { margin-top: 10px; }
+.cmd-instruction summary { color: #37328a; cursor: pointer; }
+.cmd-instruction pre, .cmd-instruction code { font: 12px/1.5 var(--mono); overflow-wrap: anywhere; }
+.cmd-instruction pre { white-space: pre-wrap; background: #e8edf5; padding: 8px; }
+.cmd-feedback { border-top: 1px solid #ccd3e0; padding: 10px 0; margin-top: 13px; }
+.cmd-feedback.ok { color: #126544; }
+.win-body:has(> .cmd-layout) { container-type: inline-size; }
+.cmd-layout.learning { grid-template-rows: minmax(0,1fr); }
+@container (max-width: 680px) {
+  .cmd-layout.learning { grid-template-columns: 1fr; grid-template-rows: minmax(0,45%) minmax(0,1fr); }
+}
+
+.cmd-retry { margin-top: 16px; }
+.cmd-retry summary { cursor: pointer; }
+.cmd-retry p { margin: 6px 0; }
+
 </style>
 </head>
 <body>
@@ -3972,31 +3999,46 @@ registerApp('sorter', {
 });
 
 // ==== 09_terminal.js ====
-/* Учебная командная строка работает с теми же узлами, что и Проводник. */
-const Terminal = {
-  help: [
-    'dir [папка или маска]   список объектов и точные размеры в байтах',
-    'cd [путь]              перейти в папку или узнать текущий путь',
-    'type файл              прочитать текстовый файл',
-    'mkdir папка            создать одну папку',
-    'copy файл назначение   скопировать файл в папку или под новым именем',
-    'fc файл1 файл2         сравнить строки двух текстовых файлов',
-    'fc файл1 файл2 > отчёт.txt   записать различия в новый текстовый файл',
-    'cls                    очистить экран',
-    'Пути с пробелами заключай в двойные кавычки. .. означает родительскую папку.'
-  ].join('\n'),
+/* Подмножество CMD для виртуальной Windows. Все пути разрешает VFS. */
+const CMD_HELP = {
+  help: 'help [команда] — список команд или синтаксис одной команды',
+  cd: 'cd [путь] — показать или сменить текущую папку. cd .. — на уровень вверх',
+  dir: 'dir [/b] [путь или маска] — список файлов. /b оставляет только имена. * — любое число символов, ? — один символ',
+  type: 'type файл — вывести текст файла',
+  mkdir: 'mkdir путь — создать папку в существующем каталоге',
+  copy: 'copy файл назначение — скопировать один файл в папку или под новым именем',
+  ren: 'ren файл новое_имя — переименовать один файл в той же папке',
+  move: 'move файл назначение — переместить один файл',
+  del: 'del файл — в симуляторе отправить один файл в виртуальную Корзину',
+  echo: 'echo текст — вывести строку. > файл.txt записывает вывод заново, >> файл.txt дописывает строку',
+  findstr: 'findstr [/i] "текст" файл — выбрать строки с указанным фрагментом. /i игнорирует регистр',
+  fc: 'fc файл1 файл2 — сравнить два текста по строкам. fc До.ini После.ini > отчёт.txt сохраняет различия',
+  cls: 'cls — очистить экран. Файлы и текущая папка сохраняются'
+};
 
+const Terminal = {
   run(session, line) {
     if ((line.match(/"/g) || []).length % 2) throw Error('Закрой двойные кавычки в пути.');
-    const words = (line.match(/(?:"[^"]*"|[^\s"]+)+/g) || []).map(s => s.replace(/"/g, ''));
-    const cmd = (words.shift() || '').toLowerCase();
+    const tokens = line.match(/(?:"[^"]*"|[^\s">]+)+|>>?/g) || [];
+    const cmd = (tokens.shift() || '').toLowerCase();
     let cwd = VFS.get(session.cwd);
     if (!cwd || !VFS.attached(cwd) || VFS.inBin(cwd)) cwd = P('D:');
     session.cwd = cwd.id;
-    const [a, b] = words;
+    const unquote = s => s.replace(/"/g, '');
+    const operator = tokens.findIndex(s => s === '>' || s === '>>');
+    let outputName, append;
+    if (operator >= 0) {
+      if (!['cd', 'dir', 'type', 'echo', 'findstr', 'fc', 'help'].includes(cmd) || operator !== tokens.length - 2 || /^>+$/.test(tokens.at(-1))) {
+        throw Error('Формат записи вывода: команда > отчёт.txt или команда >> отчёт.txt.');
+      }
+      outputName = unquote(tokens[operator + 1]); append = tokens[operator] === '>>';
+      tokens.splice(operator);
+    }
+    const words = tokens.map(unquote);
+    const pathOf = p => /^[\\/](?![\\/])/.test(p) ? VFS.drive(cwd).letter + ':' + p : p;
     const lookup = path => {
-      const n = VFS.resolve(path, cwd.id);
-      if (!n || !['file', 'folder', 'drive'].includes(n.type) || VFS.inBin(n)) throw Error('Путь не найден: ' + path);
+      const n = VFS.resolve(pathOf(path), cwd.id);
+      if (!n || !['file', 'folder', 'drive'].includes(n.type) || VFS.inBin(n)) throw Error('Путь не найден: ' + path + '. Введи cd и dir, чтобы проверить расположение и имя.');
       return n;
     };
     const folder = n => {
@@ -4008,97 +4050,150 @@ const Terminal = {
       if (!TEXT_FMTS.has(n.fmt)) throw Error('Команда читает текстовые файлы.');
       return String(n.content ?? '');
     };
-    const count = (min, max = min) => {
-      if (words.length < min || words.length > max) throw Error('Проверь аргументы. Справка: help. Пути с пробелами возьми в кавычки.');
+    const writable = n => {
+      if (n.readonly || (n.type !== 'drive' && VFS.isProtected(n))) throw Error('Этот объект защищён от изменений.');
     };
-    const destination = (path, source) => {
-      const clean = VFS.normPath(path);
+    const count = (min, max = min) => {
+      if (words.length < min || words.length > max) throw Error('Проверь аргументы. ' + CMD_HELP[cmd] + '. Пути с пробелами возьми в кавычки.');
+    };
+    const validateName = name => {
+      const error = VFS.validName(name);
+      if (error || /[. ]$/.test(name)) throw Error(error || 'Имя не может заканчиваться точкой или пробелом.');
+    };
+    const destination = (path, source, allowExisting = false) => {
+      const clean = VFS.normPath(pathOf(path));
       const i = clean.lastIndexOf('\\');
       const existing = VFS.resolve(clean, cwd.id);
       const useFolder = source && existing && existing.type !== 'file';
-      const parent = folder(useFolder ? lookup(clean) : i < 0 ? cwd : lookup(clean.slice(0, i)));
+      const parent = useFolder ? folder(lookup(clean)) : i < 0 ? cwd : folder(lookup(clean.slice(0, i)));
       const name = useFolder ? source.name : clean.slice(i + 1);
-      const invalid = VFS.validName(name);
-      if (invalid || /[. ]$/.test(name)) throw Error(invalid || 'Имя не может заканчиваться точкой или пробелом.');
-      if ((parent.type !== 'drive' && VFS.isProtected(parent)) || VFS.inBin(parent)) throw Error('Эта папка защищена.');
-      if (VFS.childByName(parent.id, name)) throw Error('Уже существует: ' + name + '. Выбери другое имя.');
-      return { parent, name };
+      validateName(name); writable(parent);
+      const target = VFS.childByName(parent.id, name);
+      if (target && !allowExisting) throw Error('Уже существует: ' + name + '. Проверь папку командой dir.');
+      return { parent, name, target };
     };
-    switch (cmd) {
-      case 'help': count(0); return this.help;
-      case 'cls': count(0); return '';
-      case 'cd': {
-        count(0, 1);
-        if (a) session.cwd = folder(lookup(a)).id;
-        return VFS.path(session.cwd);
-      }
-      case 'dir': {
-        count(0, 1);
-        const spec = (a || '.').replace(/\//g, '\\');
-        const i = spec.lastIndexOf('\\');
-        const mask = /[*?]/.test(spec);
-        const dir = folder(lookup(mask ? (i < 0 ? '.' : spec.slice(0, i)) : spec));
-        // При отсутствии разделителя маска относится к текущей папке.
-        const pattern = mask ? spec.slice(i + 1) : '*';
-        const regex = filenamePattern(pattern);
-        const list = VFS.children(dir.id).filter(n => (!n.hidden || S.settings.showHidden) && (!n.system || S.settings.showSystem) && regex.test(n.name));
-        return [VFS.path(dir.id), ...list.map(n => (n.type === 'file' ? String(n.size) + ' Б' : '<ПАПКА>').padEnd(14) + n.name), 'Объектов: ' + list.length].join('\n');
-      }
-      case 'type': count(1); return readable(a);
-      case 'mkdir': {
-        count(1);
-        const { parent, name } = destination(a);
-        return VFS.path(Undo.group('Создание папки', () => VFS.create(parent.id, { type: 'folder', name, user: true })).id);
-      }
-      case 'copy': {
-        count(2);
-        const src = lookup(a);
-        if (src.type !== 'file') throw Error('Выбери один файл для копирования.');
-        const { parent, name } = destination(b, src);
-        return VFS.path(Undo.group('Копирование файла', () => VFS.clone(src.id, parent.id, name)).id);
-      }
-      case 'fc': {
-        if (words.length !== 2 && !(words.length === 4 && words[2] === '>')) throw Error('Формат: fc файл1 файл2 [> отчёт.txt]');
-        const left = readable(a).split(/\r?\n/), right = readable(b).split(/\r?\n/), diff = [];
-        for (let i = 0; i < Math.max(left.length, right.length); i++) {
-          if (left[i] !== right[i]) diff.push('Строка ' + (i + 1) + '\n  < ' + (left[i] ?? '[конец файла]') + '\n  > ' + (right[i] ?? '[конец файла]'));
+
+    function execute() {
+      const [a, b] = words;
+      switch (cmd) {
+        case 'help':
+          count(0, 1);
+          if (a) return Object.hasOwn(CMD_HELP, a.toLowerCase()) ? CMD_HELP[a.toLowerCase()] : 'Такой команды в учебной CMD нет.';
+          return Object.values(CMD_HELP).join('\n');
+        case 'cls': count(0); return '';
+        case 'cd':
+          if (a?.toLowerCase() === '/d') words.shift();
+          count(0, 1);
+          if (words.length) session.cwd = folder(lookup(words[0])).id;
+          return VFS.path(session.cwd);
+        case 'dir': {
+          const bare = words[0]?.toLowerCase() === '/b';
+          if (bare) words.shift();
+          count(0, 1);
+          const spec = pathOf(words[0] || '.').replace(/\//g, '\\');
+          const i = spec.lastIndexOf('\\'), mask = /[*?]/.test(spec);
+          const node = lookup(mask ? (i < 0 ? '.' : spec.slice(0, i)) : spec);
+          const regex = filenamePattern(mask ? spec.slice(i + 1) : '*');
+          const list = node.type === 'file' ? [node] : VFS.children(node.id).filter(n => (!n.hidden || S.settings.showHidden) && (!n.system || S.settings.showSystem) && regex.test(n.name));
+          if (bare) return list.map(n => n.name).join('\n');
+          return [VFS.path(node.id), ...list.map(n => (n.type === 'file' ? String(n.size) + ' Б' : '<ПАПКА>').padEnd(14) + n.name), 'Объектов: ' + list.length].join('\n');
         }
-        const result = diff.join('\n') || 'Тексты совпадают.';
-        if (words.length === 2) return result;
-        const { parent, name } = destination(words[3]);
-        if (!name.toLowerCase().endsWith('.txt')) throw Error('Для отчёта укажи расширение .txt.');
-        const report = Undo.group('Сохранение сравнения', () => VFS.create(parent.id, { name, type: 'file', fmt: 'text', content: result, size: VFS.sizeOfContent(result), user: true }));
-        return VFS.path(report.id);
+        case 'type': count(1); return readable(a);
+        case 'echo': return words.join(' ');
+        case 'mkdir': {
+          count(1);
+          const { parent, name } = destination(a);
+          return VFS.path(Undo.group('Создание папки', () => VFS.create(parent.id, { type: 'folder', name, user: true })).id);
+        }
+        case 'copy': case 'move': case 'ren': case 'del': {
+          count(cmd === 'del' ? 1 : 2);
+          const src = lookup(a);
+          if (src.type !== 'file') throw Error('Выбери один файл.');
+          if (cmd !== 'copy') writable(src);
+          if (cmd === 'del') {
+            Undo.group('Удаление файла', () => VFS.trash(src.id)); return 'В Корзине: ' + src.name;
+          }
+          if (cmd === 'ren') {
+            validateName(b);
+            const other = VFS.childByName(src.parent, b);
+            if (other && other.id !== src.id) throw Error('Уже существует: ' + b);
+            Undo.group('Переименование файла', () => VFS.rename(src.id, b)); return VFS.path(src.id);
+          }
+          const { parent, name } = destination(b, src);
+          if (cmd === 'move') return VFS.path(Undo.group('Перемещение файла', () => VFS.move(src.id, parent.id, name)).id);
+          return VFS.path(Undo.group('Копирование файла', () => VFS.clone(src.id, parent.id, name)).id);
+        }
+        case 'findstr': {
+          const fold = a?.toLowerCase() === '/i';
+          if (fold) words.shift();
+          count(2);
+          const norm = s => fold ? s.toLowerCase() : s;
+          return readable(words[1]).split(/\r?\n/).filter(s => norm(s).includes(norm(words[0]))).join('\n');
+        }
+        case 'fc': {
+          count(2);
+          const left = readable(a).split(/\r?\n/), right = readable(b).split(/\r?\n/), diff = [];
+          for (let i = 0; i < Math.max(left.length, right.length); i++) {
+            if (left[i] !== right[i]) diff.push('Строка ' + (i + 1) + '\n  < ' + (left[i] ?? '[конец файла]') + '\n  > ' + (right[i] ?? '[конец файла]'));
+          }
+          return diff.join('\n') || 'Тексты совпадают.';
+        }
+        default: throw Error('Неизвестная команда. Введи help для справки.');
       }
-      default: throw Error('Неизвестная команда. Введи help для справки.');
     }
+
+    const result = execute();
+    if (outputName === undefined) return result;
+    const { parent, name, target } = destination(outputName, null, true);
+    if (!name.toLowerCase().endsWith('.txt')) throw Error('Для текстового вывода укажи расширение .txt.');
+    if (target) {
+      writable(target);
+      if (target.type !== 'file' || target.fmt !== 'text') throw Error('Для вывода нужен обычный текстовый файл.');
+    }
+    const prior = append && target ? String(target.content || '') : '';
+    const content = prior + (prior && !prior.endsWith('\n') ? '\n' : '') + result;
+    const report = Undo.group('Сохранение вывода', () => {
+      if (target) { VFS.write(target.id, content); return target; }
+      return VFS.create(parent.id, { name, type: 'file', fmt: 'text', content, size: VFS.sizeOfContent(content), user: true });
+    });
+    return VFS.path(report.id);
   }
 };
 
 registerApp('terminal', {
   name: 'Терминал (CMD)', icon: ICON.console,
-  launch(start) {
+  launch(start, learn = false) {
     const session = { cwd: start || P('D:').id };
     return WM.open({
-      app: 'terminal', title: 'Терминал · учебная CMD', icon: ICON.console, w: 790, h: 500,
-      body: b => {
-        b.innerHTML = '<div class="term"><pre role="log" aria-live="polite"></pre><form><span class="term-prompt"></span><input aria-label="Введите команду" spellcheck="false" autocomplete="off"></form></div>';
-        const output = $('pre', b), input = $('input', b), prompt = $('.term-prompt', b), form = $('form', b);
-        output.textContent = 'Учебная CMD · help — список команд. Стрелки ↑ и ↓ — история.\n';
+      app: 'terminal', single: learn ? 'cmd-course' : undefined,
+      title: learn ? 'Практикум по командной строке' : 'Терминал · учебная CMD',
+      icon: ICON.console, w: learn ? 1020 : 790, h: learn ? 650 : 500,
+      body: (b, w) => {
+        if (learn) CmdCourse.resume(session);
+        b.innerHTML = '<div class="cmd-layout"><div class="term"><pre role="log" aria-live="polite"></pre><form><span class="term-prompt"></span><input aria-label="Введите команду" spellcheck="false" autocomplete="off"></form></div></div>';
+        const frame = $('.cmd-layout', b), output = $('pre', b), input = $('input', b), prompt = $('.term-prompt', b), form = $('form', b);
         const history = [];
         let pos = 0;
         const update = () => { prompt.textContent = VFS.path(session.cwd) + '>'; };
+        const print = msg => { output.textContent += msg; output.scrollTop = output.scrollHeight; };
+        if (learn) CmdCourse.mount(frame, session, w, () => { update(); input.focus(); }, print);
+        else {
+          const button = h('<button class="btn cmd-course-entry">Практикум по CMD с нуля →</button>');
+          frame.prepend(button); button.onclick = () => Apps.terminal.launch(null, true);
+        }
+        print('Введи команду и нажми Enter. help — справка, ↑ и ↓ — история команд.\n');
         form.onsubmit = e => {
           e.preventDefault();
           const line = input.value.trim();
           if (!line) return;
           history.push(line); pos = history.length;
-          output.textContent += '\n' + prompt.textContent + ' ' + line + '\n';
+          print('\n' + prompt.textContent + ' ' + line + '\n');
           try {
             const result = Terminal.run(session, line);
             if (line.toLowerCase() === 'cls') output.textContent = '';
-            else output.textContent += result + '\n';
-          } catch (err) { output.textContent += err.message + '\n'; }
+            else print((result || '(пустой вывод)') + '\n');
+          } catch (err) { print(err.message + '\n'); }
+          if (learn) CmdCourse.remember(session);
           update(); input.value = ''; output.scrollTop = output.scrollHeight;
         };
         input.onkeydown = e => {
@@ -4320,9 +4415,210 @@ LESSONS.radix = {
 LESSONS.terminal = {
   title: 'Командная строка детектива', em: '⌨️', pages: [
     { h: 'Где я и что здесь лежит?', html: '<p>Часть строки перед знаком &gt; показывает текущую папку. После него введи одну команду и нажми Enter. Терминал открывается из «Пуска» или кнопкой в задании.</p><table><tr><th>Команда</th><th>Что произойдёт</th></tr><tr><td><code>dir</code></td><td>Покажет имена и размеры в байтах</td></tr><tr><td><code>cd Исходники</code></td><td>Откроет вложенную папку</td></tr><tr><td><code>dir *.ini</code></td><td>Покажет только имена с расширением .ini</td></tr><tr><td><code>type До.ini</code></td><td>Выведет текст</td></tr><tr><td><code>cd ..</code></td><td>Вернёт на один уровень вверх</td></tr></table><p>Путь с пробелами заключай в двойные кавычки. Можно использовать полный путь или путь от текущей папки.</p>' },
-    { h: 'Рабочая копия и протокол сравнения', html: '<p><code>mkdir Черновики</code> создаст папку. <code>copy До.ini Черновики</code> положит туда копию файла. Те же изменения сразу видны в Проводнике.</p><p><code>fc До.ini После.ini</code> выведет различия. Знак &lt; обозначает строку первого файла, &gt; — второго. Чтобы сохранить вывод, добавь в конец команды <code>&gt; Разница.txt</code>. Для вывода нужно новое имя файла.</p><div class="box">Команда help открывает справку. Стрелка ↑ возвращает предыдущую команду, чтобы отредактировать путь и попробовать снова.</div>' }
+    { h: 'Рабочая копия и протокол сравнения', html: '<p><code>mkdir Черновики</code> создаст папку. <code>copy До.ini Черновики</code> положит туда копию файла. Те же изменения сразу видны в Проводнике.</p><p><code>fc До.ini После.ini</code> выведет различия. Знак &lt; обозначает строку первого файла, &gt; — второго. Чтобы сохранить вывод, добавь в конец команды <code>&gt; Разница.txt</code>. Один знак &gt; заменяет текст в файле, два знака &gt;&gt; добавляют вывод в конец.</p><div class="box">Команда help открывает справку. Стрелка ↑ возвращает предыдущую команду, чтобы отредактировать путь и попробовать снова.</div><button class="btn pri cmd-learn">Открыть практикум по CMD</button>', mount(el) { $('.cmd-learn', el).onclick = () => Apps.terminal.launch(null, true); } }
   ]
 };
+
+// ==== 10_terminal_course.js ====
+/* Каждый шаг оставляет проверяемый результат в отдельной виртуальной папке. */
+const CMD_IN = 'Входящие\\Смена 2';
+const CMD_OUT = 'Моя смена';
+const CMD_LOG = '08:10 OK питание\n08:12 WARN датчик\n08:13 OK связь\n08:15 WARN память';
+const CMD_WARN = '08:12 WARN датчик\n08:15 WARN память';
+const CMD_SAMPLES = {
+  [CMD_IN + '\\Заявка оператора.txt']: 'Смена 2. Для разбора нужен полный журнал датчика Туман. По описи это scan2.log. Сохрани исходное имя и оставь оригинал на месте.',
+  [CMD_IN + '\\scan1.log']: '08:10 OK свет',
+  [CMD_IN + '\\scan2.log']: CMD_LOG,
+  [CMD_IN + '\\scan12.log']: 'Архив прошлого месяца.',
+  'Черновики\\заметка.tmp': 'Резервный канал исправен.',
+  'Черновики\\дубликат.tmp': 'Пробная запись. Можно удалить.',
+  'Профили\\до.ini': 'station=Orion\nlimit=40\nmode=auto',
+  'Профили\\после.ini': 'station=Orion\nlimit=64\nmode=auto',
+  'Самостоятельная\\Заявка.txt': 'Заказ 17. Собери папку Выдача в корне практикума. Приложи полный журнал сеанса K7 с исходным именем. В сбои.txt сохрани только строки ERROR из этого журнала. В правка.txt сохрани сравнение штатного профиля (база.ini) с профилем сеанса K7. Имена файлов сеансов указаны в описи.',
+  'Самостоятельная\\Опись.txt': 'Сеанс K3: север.log, север.ini\nСеанс K7: юг.log, юг.ini',
+  'Самостоятельная\\север.log': '11:00 ERROR лампа\n11:01 OK лампа',
+  'Самостоятельная\\юг.log': '12:00 OK тест\n12:01 ERROR буфер\n12:02 OK повтор\n12:03 ERROR таймер',
+  'Самостоятельная\\база.ini': 'port=2\nbuffer=16',
+  'Самостоятельная\\север.ini': 'port=4\nbuffer=16',
+  'Самостоятельная\\юг.ini': 'port=2\nbuffer=32'
+};
+
+// Проверки возвращают описание первого недостающего результата.
+const CmdCourse = {
+  root() { return VFS.get(S.cmdCourse?.root); },
+  node(path) { return VFS.resolve(path, this.root()?.id); },
+  text(path, expected) {
+    const n = this.node(path);
+    return n?.type === 'file' && TEXT_FMTS.has(n.fmt) && typeof n.content === 'string' && n.content.replace(/\r\n/g, '\n').trimEnd() === expected;
+  },
+  resume(session) {
+    let root = this.root();
+    if (!root || !VFS.attached(root) || VFS.inBin(root)) {
+      const d = P('D:');
+      root = VFS.create(d.id, { type: 'folder', name: VFS.uniqueName(d.id, 'Школа CMD'), user: true });
+      S.cmdCourse = { root: root.id, step: 0, cwd: root.id, samples: {} };
+      for (const [path, content] of Object.entries(CMD_SAMPLES)) {
+        const parts = path.split('\\'), name = parts.pop();
+        const parent = Arch.mkdirp(pj(VFS.path(root.id), ...parts));
+        const ext = name.split('.').pop();
+        const n = Intake.makeFile(parent, name, ['ini', 'log'].includes(ext) ? ext : 'text', content);
+        S.cmdCourse.samples[path] = n.id;
+      }
+      Store.save();
+    }
+    const cwd = VFS.get(S.cmdCourse.cwd);
+    session.cwd = cwd && VFS.attached(cwd) && !VFS.inBin(cwd) ? cwd.id : root.id;
+  },
+  remember(session) { S.cmdCourse.cwd = session.cwd; Store.save(); },
+  status() {
+    if (!this.root() || !VFS.attached(this.root()) || VFS.inBin(this.root())) return 0;
+    return CMD_STEPS.filter(step => !step.issue()).length;
+  },
+  mount(frame, session, win, focus, print) {
+    const side = h('<aside class="cmd-guide"><div class="cmd-guide-head"><b>Практикум по CMD</b><span class="cmd-progress"></span></div><label>Упражнение <select aria-label="Выбрать упражнение"></select></label><div class="cmd-instruction"></div><p class="cmd-feedback" aria-live="polite"></p><div class="cmd-guide-actions"><button class="btn sm cmd-home">В корень практикума</button><button class="btn sm pri cmd-next"></button></div><details class="cmd-retry"><summary>Повторить курс</summary><p>Новая попытка создаст отдельную папку с исходными образцами. Предыдущие файлы останутся на диске.</p><button class="btn sm cmd-fresh">Начать новую попытку</button></details></aside>');
+    frame.classList.add('learning'); frame.prepend(side);
+    const state = S.cmdCourse, select = $('select', side);
+    let index = clamp(state.step || 0, 0, CMD_STEPS.length - 1);
+    const home = () => { session.cwd = this.root().id; this.remember(session); focus(); };
+    const go = i => { index = state.step = i; home(); draw(); print('\nУпражнение ' + (i + 1) + '. ' + CMD_STEPS[i].title + '\n'); };
+    const refresh = () => {
+      const issues = CMD_STEPS.map(step => step.issue());
+      const solved = issues.filter(issue => !issue).length;
+      $('.cmd-progress', side).textContent = solved + ' / ' + CMD_STEPS.length;
+      CMD_STEPS.forEach((step, i) => {
+        const opt = select.options[i];
+        opt.textContent = (issues[i] ? '' : '✓ ') + (i + 1) + '. ' + step.title;
+      });
+      const done = !issues[index], last = index === CMD_STEPS.length - 1;
+      const fb = $('.cmd-feedback', side);
+      fb.textContent = solved === CMD_STEPS.length ? 'Курс пройден. Все результаты проверены по виртуальным файлам.' : done ? '✓ Результат проверен.' : issues[index];
+      fb.classList.toggle('ok', done);
+      const next = $('.cmd-next', side);
+      next.disabled = !done;
+      next.textContent = last ? (solved === CMD_STEPS.length ? 'К делу ORION →' : 'К пропущенному шагу →') : 'Дальше →';
+    };
+    const draw = () => {
+      const s = CMD_STEPS[index];
+      $('.cmd-instruction', side).innerHTML = '<h3>' + esc(s.title) + '</h3><p>' + s.teach + '</p><h4>Попробуй сам</h4><p>' + s.task + '</p><details><summary>Подсказка</summary><p>' + esc(s.hint) + '</p></details><details><summary>Разбор по командам</summary><p>Начни в корне практикума. Вводи по одной строке.</p><pre>' + esc(s.solution.join('\n')) + '</pre></details>';
+      select.value = String(index); refresh();
+    };
+    CMD_STEPS.forEach((_, i) => { select.add(new Option('', String(i))); });
+    select.onchange = () => go(Number(select.value));
+    $('.cmd-home', side).onclick = home;
+    $('.cmd-fresh', side).onclick = async () => {
+      if (!await Dialog.confirm('Начать практикум с первого упражнения в новой папке?', { title: 'Новая попытка' })) return;
+      await win.close(true);
+      delete S.cmdCourse;
+      Apps.terminal.launch(null, true);
+    };
+    $('.cmd-next', side).onclick = () => {
+      if (CMD_STEPS[index].issue()) { refresh(); return; }
+      if (index < CMD_STEPS.length - 1) go(index + 1);
+      else {
+        const missing = CMD_STEPS.findIndex(s => s.issue());
+        if (missing >= 0) go(missing);
+        else { win.close(); Apps.detective.launch(); }
+      }
+    };
+    win.cleanup.push(Bus.on('fs', refresh));
+    draw();
+  }
+};
+
+const CMD_STEPS = [
+  {
+    title: 'Первая команда',
+    teach: 'Терминал принимает команды с клавиатуры. В приглашении слева от <code>&gt;</code> указан диск и открытая папка. Вводи только текст команды справа и нажимай Enter. Введи <code>help</code>, затем <code>dir</code>. Строки с пометкой &lt;ПАПКА&gt; обозначают каталоги. Первое слово строки — команда; после пробела идут её аргументы. Например, в <code>help dir</code> команда help получает имя dir и показывает справку по нему.',
+    task: 'Подготовь рабочую папку <b>Моя смена</b> рядом с Входящими. Команда <code>mkdir "Моя смена"</code> создаст её. Ещё раз введи dir и найди новую строку. Можно открыть Проводник и увидеть ту же папку.',
+    hint: 'Если в имени есть пробел, заключи всё имя в двойные кавычки. Команда help mkdir напомнит синтаксис.',
+    solution: ['help mkdir', 'dir', 'mkdir "Моя смена"', 'dir'],
+    issue: () => CmdCourse.node(CMD_OUT)?.type === 'folder' ? '' : 'Нужна папка Моя смена в корне практикума.'
+  },
+  {
+    title: 'Путь и текущая папка',
+    teach: '<code>cd Входящие</code> переносит на уровень ниже. <code>cd ..</code> поднимает на один уровень, <code>cd</code> без аргумента печатает полный путь. Абсолютный путь начинается с буквы диска. Относительный отсчитывается от папки в приглашении.',
+    task: 'Перейди во <b>Входящие → Смена 2</b> и проверь приглашение. Внутри сохрани свой полный адрес командой <code>cd &gt; адрес.txt</code>. Знак &gt; направляет ответ команды в файл. Прочитай его через <code>type адрес.txt</code>, затем попробуй подняться на уровень.',
+    hint: 'Каждый новый шаг начинается в корне практикума. Если потерялся, нажми «В корень практикума».',
+    solution: ['cd Входящие', 'dir', 'cd "Смена 2"', 'cd > адрес.txt', 'type адрес.txt', 'cd ..'],
+    issue: () => CmdCourse.text(pj(CMD_IN, 'адрес.txt'), VFS.path(CmdCourse.node(CMD_IN)?.id)) ? '' : 'В Смена 2 нужен адрес.txt с полным путём именно этой папки.'
+  },
+  {
+    title: 'Найди файлы по маске',
+    teach: '<code>dir *.log</code> показывает журналы. Звёздочка заменяет любое число символов, а <code>?</code> ровно один. Ключ <code>/b</code> оставляет в выводе только имена. Сравни <code>dir scan*.log</code> и <code>dir scan?.log</code> внутри Смена 2.',
+    task: 'Сохрани в <b>Моя смена\\список.txt</b> имена журналов, у которых между scan и точкой ровно один символ. Нужны только имена, по одному на строку.',
+    hint: 'Можно передать команде dir относительный путь с маской в конце и сразу отправить вывод в рабочую папку.',
+    solution: ['dir /b "Входящие\\Смена 2\\scan?.log" > "Моя смена\\список.txt"'],
+    issue() {
+      const n = CmdCourse.node(pj(CMD_OUT, 'список.txt'));
+      const list = String(n?.content || '').trim().toLowerCase().split(/\r?\n/).sort();
+      return n?.fmt === 'text' && list.join('\n') === 'scan1.log\nscan2.log' ? '' : 'Проверь маску и /b. В списке нужны два имени и ни одной строки с размером.';
+    }
+  },
+  {
+    title: 'Прочитай заявку и сделай копию',
+    teach: '<code>type "имя файла.txt"</code> выводит содержимое. У <code>copy</code> два аргумента: что копировать и куда положить копию. Если назначение — существующая папка, файл сохраняет имя.',
+    task: 'Прочитай <b>Заявка оператора.txt</b> в Смена 2. По ней выбери нужный журнал и скопируй в Моя смена. Оба экземпляра должны содержать полный журнал.',
+    hint: 'Из Смена 2 до корня практикума два уровня. Путь к рабочей папке оттуда начинается с ..\\..\\.',
+    solution: ['cd "Входящие\\Смена 2"', 'type "Заявка оператора.txt"', 'copy scan2.log "..\\..\\Моя смена"'],
+    issue: () => CmdCourse.text(pj(CMD_IN, 'scan2.log'), CMD_LOG) && CmdCourse.text(pj(CMD_OUT, 'scan2.log'), CMD_LOG) ? '' : 'Сверь заявку и проверь содержимое исходного журнала и копии.'
+  },
+  {
+    title: 'Переименуй и перемести',
+    teach: '<code>ren</code> меняет имя в пределах папки. Второй аргумент — только новое имя. <code>move</code> переносит файл, поэтому в исходной папке он исчезает. Стрелка ↑ возвращает прошлую команду для исправления.',
+    task: 'В Черновиках есть <b>заметка.tmp</b>. Дай ей имя <b>канал.txt</b> и перенеси саму заметку в Моя смена. Проверь обе папки командой dir.',
+    hint: 'Зайди в Черновики. После ren используй новое имя в команде move.',
+    solution: ['cd Черновики', 'ren заметка.tmp канал.txt', 'move канал.txt "..\\Моя смена"', 'dir', 'dir "..\\Моя смена"'],
+    issue: () => CmdCourse.node(pj(CMD_OUT, 'канал.txt'))?.id === S.cmdCourse.samples['Черновики\\заметка.tmp'] && CmdCourse.text(pj(CMD_OUT, 'канал.txt'), 'Резервный канал исправен.') ? '' : 'Исходная заметка должна оказаться в Моя смена под именем канал.txt.'
+  },
+  {
+    title: 'Запиши две строки',
+    teach: '<code>echo текст</code> выводит строку. Один знак <code>&gt;</code> записывает вывод заново, два знака <code>&gt;&gt;</code> добавляют его в конец. Попробуй сначала вывести фразу на экран.',
+    task: 'В Моя смена создай <b>дежурство.txt</b>. В первой строке напиши <b>Смена открыта</b>, во второй — <b>Канал проверен</b>. Прочитай результат через type. Если осталась одна строка, восстанови первую и проверь оператор второй команды.',
+    hint: 'Сначала создай первую строку через >, затем добавь вторую через >>.',
+    solution: ['cd "Моя смена"', 'echo Смена открыта > дежурство.txt', 'echo Канал проверен >> дежурство.txt', 'type дежурство.txt'],
+    issue: () => CmdCourse.text(pj(CMD_OUT, 'дежурство.txt'), 'Смена открыта\nКанал проверен') ? '' : 'В дежурство.txt нужны две строки в указанном порядке.'
+  },
+  {
+    title: 'Выбери строки журнала',
+    teach: 'Маска dir ищет имена файлов. <code>findstr</code> ищет текст внутри файла и выводит целые строки с совпадением. Попробуй <code>findstr /i "ok" scan2.log</code> в рабочей папке. Ключ /i позволяет искать без учёта регистра.',
+    task: 'Из рабочей копии журнала отбери все предупреждения WARN. Сохрани строки целиком с временем, в исходном порядке, в <b>Моя смена\\сигналы.txt</b>.',
+    hint: 'Сначала проверь фильтр на экране. Нажми ↑ и добавь перенаправление в сигналы.txt.',
+    solution: ['cd "Моя смена"', 'findstr /i "warn" scan2.log', 'findstr /i "warn" scan2.log > сигналы.txt'],
+    issue: () => CmdCourse.text(pj(CMD_OUT, 'сигналы.txt'), CMD_WARN) ? '' : 'В сигналы.txt должны быть обе строки WARN с отметками времени.'
+  },
+  {
+    title: 'Сравни настройки',
+    teach: '<code>fc</code> сравнивает два текста по строкам. Слева от различия (&lt;) стоит строка первого файла, справа (&gt;) — второго. Номер строки помогает инженеру найти изменение.',
+    task: 'В папке Профили сравни <b>до.ini</b> с <b>после.ini</b>. Сохрани результат в <b>Моя смена\\различие.txt</b>. Прочитай, какой предел изменился и каким он стал.',
+    hint: 'Порядок аргументов определяет направление сравнения: сначала старый профиль, затем новый.',
+    solution: ['cd Профили', 'fc до.ini после.ini', 'fc до.ini после.ini > "..\\Моя смена\\различие.txt"'],
+    issue: () => CmdCourse.text(pj(CMD_OUT, 'различие.txt'), 'Строка 2\n  < limit=40\n  > limit=64') ? '' : 'Нужен протокол сравнения старого профиля с новым.'
+  },
+  {
+    title: 'Исправь ошибку в пути',
+    teach: 'Если CMD пишет «Путь не найден», посмотри на приглашение, введи <code>cd</code> и <code>dir</code>. Затем проверь имя и кавычки. Для опыта попробуй <code>type Черновик\\дубликат.tmp</code> и найди опечатку по списку папок.',
+    task: 'Прочитай временную запись <b>дубликат.tmp</b> в Черновиках. Удали её командой <code>del</code>. В учебной CMD файл перемещается в виртуальную Корзину. Сверься с dir, что убран нужный файл.',
+    hint: 'Папка называется Черновики. del принимает путь к одному файлу.',
+    solution: ['dir', 'dir Черновики', 'type Черновики\\дубликат.tmp', 'del Черновики\\дубликат.tmp', 'dir Черновики'],
+    issue() {
+      const n = VFS.get(S.cmdCourse.samples['Черновики\\дубликат.tmp']);
+      return !n || VFS.inBin(n) ? '' : 'Временная запись ещё на диске. Проверь путь перед удалением.';
+    }
+  },
+  {
+    title: 'Самостоятельная смена',
+    teach: 'Инженер передал новый заказ с двумя сеансами. Требования находятся в материалах дела. Спланируй порядок команд и перед сдачей прочитай созданные отчёты.',
+    task: 'Открой <b>Самостоятельная\\Заявка.txt</b> и опись рядом с ней. Собери папку Выдача по заявке. Проверка сверяет выбранный журнал, строки сбоев и изменение профиля.',
+    hint: 'Начни с type и dir. Сопоставь код сеанса с двумя именами из описи; фильтру и сравнению нужны разные исходники.',
+    solution: ['type Самостоятельная\\Заявка.txt', 'type Самостоятельная\\Опись.txt', 'mkdir Выдача', 'cd Самостоятельная', 'copy юг.log ..\\Выдача', 'findstr ERROR юг.log > ..\\Выдача\\сбои.txt', 'fc база.ini юг.ini > ..\\Выдача\\правка.txt'],
+    issue() {
+      if (!CmdCourse.text('Выдача\\юг.log', CMD_SAMPLES['Самостоятельная\\юг.log']) || !CmdCourse.text('Самостоятельная\\юг.log', CMD_SAMPLES['Самостоятельная\\юг.log'])) return 'Проверь исходник и копию журнала требуемого сеанса.';
+      if (!CmdCourse.text('Выдача\\сбои.txt', '12:01 ERROR буфер\n12:03 ERROR таймер')) return 'Проверь состав строк в сбои.txt.';
+      if (!CmdCourse.text('Выдача\\правка.txt', 'Строка 2\n  < buffer=16\n  > buffer=32')) return 'Проверь пару профилей и порядок сравнения в правка.txt.';
+      return VFS.children(CmdCourse.node('Выдача').id).length === 3 ? '' : 'Оставь в Выдаче только три файла из заявки.';
+    }
+  }
+];
 
 // ==== 11_chapters.js ====
 /* ============ СЮЖЕТНЫЕ ГЛАВЫ И ЗАДАНИЯ ============
@@ -5143,8 +5439,9 @@ CHAPTERS.push(
     skills: 'Пути и маски в CMD · копирование · построчное сравнение · проверка архивного снимка',
     tasks: [
       {
-        id: 'intake_folder', title: 'Подготовь каталог улик', lesson: 'terminal', xp: 30, action: terminalAction,
-        desc: 'Открой терминал кнопкой ниже. Введи <code>dir</code>, найди Досье и перейди туда через <code>cd</code>. Посмотри, где хранятся рабочие листы, затем создай рядом с ними папку <b>Улики</b>. Для следующего задания кнопка откроет новую консоль в папке приёмки.',
+        id: 'intake_folder', title: 'Подготовь каталог улик', lesson: 'terminal', xp: 30, action: { label: 'Пройти практикум по CMD', run: () => Apps.terminal.launch(null, true) },
+        reference: terminalAction,
+        desc: 'Если впервые видишь командную строку, начни с практикума. Для работы над делом нажми «Открыть терминал в папке приёмки». Введи <code>dir</code>, найди Досье и перейди туда через <code>cd</code>. Посмотри, где хранятся рабочие листы, затем создай рядом с ними папку <b>Улики</b>. Для следующего задания кнопка откроет новую консоль в папке приёмки.',
         check: () => P(Intake.path('Досье', 'Улики'))?.type === 'folder',
         hints: ['dir показывает содержимое текущей папки.', 'cd Досье переводит в папку с листами.', 'В папке приёмки выполни по одной команде: cd Досье, затем mkdir Улики.'],
         solution: 'cd Досье → mkdir Улики', solve: () => SV.dir(Intake.path('Досье', 'Улики'))
@@ -5997,6 +6294,7 @@ const Teacher = {
     L.push('ОТЧЁТ: DIGITAL DETECTIVE — дело об исчезнувшей игре');
     L.push(`Ученик: ${S.player.name} · уровень: ${Quest.diff().name} · дата: ${fmtDate(Date.now())}`);
     L.push(`Время в игре: ${fmtDur(S.playMs)} · XP: ${S.xp} · звание: ${Quest.rank().name}`);
+    L.push('Практикум по CMD: ' + CmdCourse.status() + ' из ' + CMD_STEPS.length + ' упражнений');
     L.push(`Заданий: ${Object.keys(S.progress.done).length}/${TASKS.length} · подсказок: ${Object.values(S.hints).reduce((s, v) => s + v, 0)} · ошибок: ${S.errors.length}`);
     L.push(`Улик: ${S.clues.length}/${Object.keys(CLUES).length} · достижений: ${Object.keys(S.ach).length}/${ACHIEVEMENTS.length} · секретов: ${Object.keys(S.secrets).length}/${SECRETS.length}`);
     L.push('');
@@ -6026,7 +6324,7 @@ registerApp('teacher', {
                 <label style="font-size:12px;display:flex;gap:6px;align-items:center">Сложность: <select class="inp df" style="height:26px">${Object.entries(DIFF).map(([k, d]) => `<option value="${k}" ${S.player.difficulty === k ? 'selected' : ''}>${d.name}</option>`).join('')}</select></label>
                 <button class="btn sm reset" style="margin-left:auto;color:#c42b1c">⟲ Полный сброс</button></div>
                 <p style="font-size:11.5px;color:#777;margin-top:8px">Переход к главе вперёд автоматически выполняет все предыдущие задания (включая файловые операции). Переход назад сбрасывает отметки, но не возвращает файлы. Секретное слово из пасхалки разработчиков: <b>КОМЕТА</b>.</p></div>
-              <div class="sec"><h3>План занятия на 90 минут</h3><p>0–30 мин · расследование и восстановление ORION (главы 1–7).<br>30–55 мин · расчёты по паспорту стенда (глава 8).<br>55–70 мин · расшифровка пакета (глава 9).<br>70–90 мин · работа в CMD, проверка архива и разбор причины отказа (глава 10).</p></div>
+              <div class="sec"><h3>План занятия на 90 минут</h3><p>0–30 мин · расследование и восстановление ORION (главы 1–7).<br>30–55 мин · расчёты по паспорту стенда (глава 8).<br>55–70 мин · расшифровка пакета (глава 9).<br>70–90 мин · работа в CMD, проверка архива и разбор причины отказа (глава 10).</p><p>Для первого знакомства с CMD выделите отдельные 25–35 минут на практикум в меню «Пуск» → «Терминал (CMD)». Его можно пройти до расследования. По виртуальным файлам выполнено ${CmdCourse.status()} из ${CMD_STEPS.length} упражнений.</p></div>
               <div class="sec"><h3>Задания</h3><table><tr><th>#</th><th>Задание</th><th>Статус</th><th>Подсказки</th><th>Ошибки</th><th></th></tr>
               ${CHAPTERS.map((c, ci) => `<tr class="chrow"><td colspan="6">Глава ${ci + 1}. ${esc(c.title)}</td></tr>` + Quest.chTasks(ci).map(t => { const i = TASKS.indexOf(t), d = S.progress.done[t.id]; const errs = S.errors.filter(e => e.task === t.id).length; return `<tr><td>${i + 1}</td><td>${esc(t.title)}${open[t.id] ? `<div class="sol"><b>Решение:</b> ${esc(t.solution || '')}</div>` : ''}</td><td class="${d ? (d.auto ? 's-auto' : 's-done') : t === cur ? 's-cur' : ''}">${d ? (d.auto ? 'засчитано' : '✓ ' + fmtTime(d.at)) : t === cur ? '▶ сейчас' : '—'}</td><td>${S.hints[t.id] || 0}/3</td><td>${errs || ''}</td><td style="white-space:nowrap"><button class="btn sm so" data-id="${t.id}">${open[t.id] ? 'Скрыть' : 'Решение'}</button> <button class="btn sm rw" data-i="${i}" title="Сделать это задание текущим">↩</button></td></tr>`; }).join('')).join('')}</table></div>
               <div class="sec"><h3>Журнал ошибок (${S.errors.length})</h3><div class="errs">${S.errors.slice().reverse().slice(0, 80).map(e => `<div>${fmtDate(e.at)} · ${e.ch != null ? 'гл. ' + (e.ch + 1) + ' · ' : ''}${esc(e.msg)}</div>`).join('') || '<i>Ошибок нет</i>'}</div></div>

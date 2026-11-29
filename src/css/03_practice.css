@@ -15,3 +15,30 @@
 .term-prompt { overflow-wrap: anywhere; color: #9de3be; }
 .term input { flex: 1 1 12em; min-width: 0; border: 0; outline: none; background: #202532; color: #fff; padding: 4px; font: inherit; }
 .term input:focus { box-shadow: inset 0 -2px #9de3be; }
+
+.cmd-layout { height: 100%; min-height: 0; display: flex; flex-direction: column; background: #151821; }
+.cmd-layout .term { height: auto; flex: 1; min-height: 0; min-width: 0; }
+.cmd-course-entry { align-self: flex-start; margin: 8px 12px 0; }
+.cmd-layout.learning { display: grid; grid-template-columns: minmax(260px, 38%) minmax(0, 1fr); }
+.cmd-guide { min-height: 0; overflow: auto; padding: 18px; color: #1e2636; background: #f5f7fb; font-size: 13px; line-height: 1.55; user-select: text; -webkit-user-select: text; }
+.cmd-guide-head, .cmd-guide-actions { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
+.cmd-progress { font-variant-numeric: tabular-nums; color: #4b5264; }
+.cmd-guide label { display: block; margin: 14px 0; }
+.cmd-guide select { display: block; max-width: 100%; width: 100%; padding: 6px; font: inherit; }
+.cmd-instruction h3 { font-size: 19px; line-height: 1.25; margin: 0 0 8px; }
+.cmd-instruction h4 { margin: 12px 0 3px; }
+.cmd-instruction details { margin-top: 10px; }
+.cmd-instruction summary { color: #37328a; cursor: pointer; }
+.cmd-instruction pre, .cmd-instruction code { font: 12px/1.5 var(--mono); overflow-wrap: anywhere; }
+.cmd-instruction pre { white-space: pre-wrap; background: #e8edf5; padding: 8px; }
+.cmd-feedback { border-top: 1px solid #ccd3e0; padding: 10px 0; margin-top: 13px; }
+.cmd-feedback.ok { color: #126544; }
+.win-body:has(> .cmd-layout) { container-type: inline-size; }
+.cmd-layout.learning { grid-template-rows: minmax(0,1fr); }
+@container (max-width: 680px) {
+  .cmd-layout.learning { grid-template-columns: 1fr; grid-template-rows: minmax(0,45%) minmax(0,1fr); }
+}
+
+.cmd-retry { margin-top: 16px; }
+.cmd-retry summary { cursor: pointer; }
+.cmd-retry p { margin: 6px 0; }
