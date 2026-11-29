@@ -770,6 +770,14 @@ kbd{display:inline-block;font-family:var(--font);font-size:11px;padding:1px 6px;
 .cmd-retry summary { cursor: pointer; }
 .cmd-retry p { margin: 6px 0; }
 
+.cmd-bonus { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; padding: 18px; border-radius: 12px; background: #eef3ff; color: #182843; text-align: left; }
+.cmd-bonus > div { flex: 1 1 260px; }
+.cmd-bonus h3 { margin: 0 0 5px; font-size: 17px; }
+.cmd-bonus p { margin: 0 0 5px; font-size: 14px; }
+.cmd-bonus small { font-size: 12px; }
+.final .cmd-bonus { margin: 18px 0; }
+.final { align-items: safe center; }
+
 </style>
 </head>
 <body>
@@ -4177,7 +4185,7 @@ registerApp('terminal', {
         const update = () => { prompt.textContent = VFS.path(session.cwd) + '>'; };
         const print = msg => { output.textContent += msg; output.scrollTop = output.scrollHeight; };
         if (learn) CmdCourse.mount(frame, session, w, () => { update(); input.focus(); }, print);
-        else {
+        else if (!start || !Quest.cur()) {
           const button = h('<button class="btn cmd-course-entry">Практикум по CMD с нуля →</button>');
           frame.prepend(button); button.onclick = () => Apps.terminal.launch(null, true);
         }
@@ -4415,7 +4423,7 @@ LESSONS.radix = {
 LESSONS.terminal = {
   title: 'Командная строка детектива', em: '⌨️', pages: [
     { h: 'Где я и что здесь лежит?', html: '<p>Часть строки перед знаком &gt; показывает текущую папку. После него введи одну команду и нажми Enter. Терминал открывается из «Пуска» или кнопкой в задании.</p><table><tr><th>Команда</th><th>Что произойдёт</th></tr><tr><td><code>dir</code></td><td>Покажет имена и размеры в байтах</td></tr><tr><td><code>cd Исходники</code></td><td>Откроет вложенную папку</td></tr><tr><td><code>dir *.ini</code></td><td>Покажет только имена с расширением .ini</td></tr><tr><td><code>type До.ini</code></td><td>Выведет текст</td></tr><tr><td><code>cd ..</code></td><td>Вернёт на один уровень вверх</td></tr></table><p>Путь с пробелами заключай в двойные кавычки. Можно использовать полный путь или путь от текущей папки.</p>' },
-    { h: 'Рабочая копия и протокол сравнения', html: '<p><code>mkdir Черновики</code> создаст папку. <code>copy До.ini Черновики</code> положит туда копию файла. Те же изменения сразу видны в Проводнике.</p><p><code>fc До.ini После.ini</code> выведет различия. Знак &lt; обозначает строку первого файла, &gt; — второго. Чтобы сохранить вывод, добавь в конец команды <code>&gt; Разница.txt</code>. Один знак &gt; заменяет текст в файле, два знака &gt;&gt; добавляют вывод в конец.</p><div class="box">Команда help открывает справку. Стрелка ↑ возвращает предыдущую команду, чтобы отредактировать путь и попробовать снова.</div><button class="btn pri cmd-learn">Открыть практикум по CMD</button>', mount(el) { $('.cmd-learn', el).onclick = () => Apps.terminal.launch(null, true); } }
+    { h: 'Рабочая копия и протокол сравнения', html: '<p><code>mkdir Черновики</code> создаст папку. <code>copy До.ini Черновики</code> положит туда копию файла. Те же изменения сразу видны в Проводнике.</p><p><code>fc До.ini После.ini</code> выведет различия. Знак &lt; обозначает строку первого файла, &gt; — второго. Чтобы сохранить вывод, добавь в конец команды <code>&gt; Разница.txt</code>. Один знак &gt; заменяет текст в файле, два знака &gt;&gt; добавляют вывод в конец.</p><div class="box">Команда help открывает справку. Стрелка ↑ возвращает предыдущую команду, чтобы отредактировать путь и попробовать снова.</div><p>После сдачи досье на экране итогов появится дополнительный практикум по терминалу.</p>' }
   ]
 };
 
@@ -4474,6 +4482,18 @@ const CmdCourse = {
     if (!this.root() || !VFS.attached(this.root()) || VFS.inBin(this.root())) return 0;
     return CMD_STEPS.filter(step => !step.issue()).length;
   },
+  bonusCard(onOpen) {
+    const card = h(`<section class="cmd-bonus"><div><h3>Дополнительное задание · Практикум по терминалу</h3><p>${CMD_STEPS.length} упражнений по CMD. Научись находить файлы, отбирать строки журнала и сравнивать настройки двух версий.</p><small></small></div><button class="btn pri"></button></section>`);
+    this.updateBonusCard(card);
+    $('button', card).onclick = () => { if (onOpen) onOpen(); Apps.terminal.launch(null, true); };
+    return card;
+  },
+  updateBonusCard(card) {
+    const done = this.status(), total = CMD_STEPS.length;
+    const started = this.root() && VFS.attached(this.root()) && !VFS.inBin(this.root());
+    $('small', card).textContent = done === total ? `Практикум пройден · ${done} из ${total}` : `Выполнено ${done} из ${total}`;
+    $('button', card).textContent = done === total ? 'Открыть пройденный практикум' : started ? 'Продолжить практикум' : 'Начать практикум';
+  },
   mount(frame, session, win, focus, print) {
     const side = h('<aside class="cmd-guide"><div class="cmd-guide-head"><b>Практикум по CMD</b><span class="cmd-progress"></span></div><label>Упражнение <select aria-label="Выбрать упражнение"></select></label><div class="cmd-instruction"></div><p class="cmd-feedback" aria-live="polite"></p><div class="cmd-guide-actions"><button class="btn sm cmd-home">В корень практикума</button><button class="btn sm pri cmd-next"></button></div><details class="cmd-retry"><summary>Повторить курс</summary><p>Новая попытка создаст отдельную папку с исходными образцами. Предыдущие файлы останутся на диске.</p><button class="btn sm cmd-fresh">Начать новую попытку</button></details></aside>');
     frame.classList.add('learning'); frame.prepend(side);
@@ -4495,7 +4515,7 @@ const CmdCourse = {
       fb.classList.toggle('ok', done);
       const next = $('.cmd-next', side);
       next.disabled = !done;
-      next.textContent = last ? (solved === CMD_STEPS.length ? 'К делу ORION →' : 'К пропущенному шагу →') : 'Дальше →';
+      next.textContent = last ? (solved === CMD_STEPS.length ? (Quest.cur() ? 'К делу ORION →' : 'К итогам расследования →') : 'К пропущенному шагу →') : 'Дальше →';
     };
     const draw = () => {
       const s = CMD_STEPS[index];
@@ -4517,7 +4537,7 @@ const CmdCourse = {
       else {
         const missing = CMD_STEPS.findIndex(s => s.issue());
         if (missing >= 0) go(missing);
-        else { win.close(); Apps.detective.launch(); }
+        else { win.close(); if (S.finished && !Quest.cur()) Game.showFinal(); else Apps.detective.launch('task'); }
       }
     };
     win.cleanup.push(Bus.on('fs', refresh));
@@ -5439,9 +5459,8 @@ CHAPTERS.push(
     skills: 'Пути и маски в CMD · копирование · построчное сравнение · проверка архивного снимка',
     tasks: [
       {
-        id: 'intake_folder', title: 'Подготовь каталог улик', lesson: 'terminal', xp: 30, action: { label: 'Пройти практикум по CMD', run: () => Apps.terminal.launch(null, true) },
-        reference: terminalAction,
-        desc: 'Если впервые видишь командную строку, начни с практикума. Для работы над делом нажми «Открыть терминал в папке приёмки». Введи <code>dir</code>, найди Досье и перейди туда через <code>cd</code>. Посмотри, где хранятся рабочие листы, затем создай рядом с ними папку <b>Улики</b>. Для следующего задания кнопка откроет новую консоль в папке приёмки.',
+        id: 'intake_folder', title: 'Подготовь каталог улик', lesson: 'terminal', xp: 30, action: terminalAction,
+        desc: 'Для работы над делом нажми «Открыть терминал в папке приёмки». Введи <code>dir</code>, найди Досье и перейди туда через <code>cd</code>. Посмотри, где хранятся рабочие листы, затем создай рядом с ними папку <b>Улики</b>. Для следующего задания кнопка откроет новую консоль в папке приёмки.',
         check: () => P(Intake.path('Досье', 'Улики'))?.type === 'folder',
         hints: ['dir показывает содержимое текущей папки.', 'cd Досье переводит в папку с листами.', 'В папке приёмки выполни по одной команде: cd Досье, затем mkdir Улики.'],
         solution: 'cd Досье → mkdir Улики', solve: () => SV.dir(Intake.path('Досье', 'Улики'))
@@ -5583,7 +5602,7 @@ const Quest = {
     const next = this.cur();
     if (!bulk) {
       if (!next) {
-        this.chapterDone(t.ch); this.renderWidget(); Bus.emit('quest');
+        this.chapterDone(t.ch);
         Game.finale(); return;
       }
       if (next.ch !== t.ch) { this.chapterDone(t.ch); setTimeout(() => this.showChapter(next.ch, t.ch), 1200); }
@@ -5803,7 +5822,7 @@ const Quest = {
     const doneN = Object.keys(S.progress.done).length;
     const pct = Math.round(doneN / TASKS.length * 100);
     if (!t) {
-      w.innerHTML = `<div class="wt-top"><span>🏆 Дело закрыто</span><button class="wt-min" title="Свернуть">–</button></div><div class="wt-title">${S.finished ? 'Проект ORION спасён!' : 'Запустите ORION!'}</div><div class="wt-fb">Нажмите, чтобы открыть «Расследование»</div><div class="wt-bar"><i style="width:100%"></i></div>`;
+      w.innerHTML = `<div class="wt-top"><span>🏆 Дело закрыто</span><button class="wt-min" title="Свернуть">–</button></div><div class="wt-title">${S.finished ? 'Проект ORION спасён!' : 'Запустите ORION!'}</div><div class="wt-fb">${S.finished ? 'Дополнительное задание · Практикум по терминалу' : 'Нажмите, чтобы открыть «Расследование»'}</div><div class="wt-bar"><i style="width:100%"></i></div>`;
     } else {
       const ct = this.chTasks(t.ch), k = ct.indexOf(t) + 1;
       const fb = this.feedback(t);
@@ -5816,7 +5835,7 @@ const Quest = {
     }
     w.classList.toggle('mini', !!S.settings.widgetMini);
     $('.wt-min', w).onclick = e => { e.stopPropagation(); S.settings.widgetMini = !S.settings.widgetMini; Store.save(); this.renderWidget(); };
-    w.onclick = () => { const tt = this.cur(); if (tt && tt.lesson && !S.lessonsSeen[tt.lesson]) Lessons.open(tt.lesson, () => this.recheck()); else Apps.detective.launch(); };
+    w.onclick = () => { const tt = this.cur(); if (tt && tt.lesson && !S.lessonsSeen[tt.lesson]) Lessons.open(tt.lesson, () => this.recheck()); else Apps.detective.launch(tt ? undefined : 'task'); };
   }
 };
 
@@ -5847,6 +5866,7 @@ registerApp('detective', {
           const t = Quest.cur();
           if (!t) {
             body.innerHTML = `<div class="mcard" style="text-align:center"><div style="font-size:48px">🏆</div><h3>Все задания выполнены!</h3><div class="desc">${S.finished ? 'Проект ORION спасён, дело закрыто. Можно пересмотреть итоги или поохотиться за секретами и достижениями.' : 'Осталось запустить игру ORION.exe!'}</div>${S.finished ? '<button class="btn pri fin" style="margin-top:12px">Показать итоги расследования</button>' : ''}</div>`;
+            if (S.finished) body.appendChild(CmdCourse.bonusCard());
             const f = $('.fin', body); if (f) f.onclick = () => Game.showFinal();
             return;
           }
@@ -5936,7 +5956,10 @@ registerApp('detective', {
         render();
         w.cleanup.push(Bus.on('quest', () => { msg = null; render(); }));
         w.cleanup.push(Bus.on('quest-fb', () => {
-          if (cur !== 'task' || msg) return; const slot = $('.fb-slot', b); const t = Quest.cur(); if (!slot || !t) return;
+          if (cur !== 'task' || msg) return;
+          const bonus = $('.cmd-bonus', b);
+          if (bonus) { CmdCourse.updateBonusCard(bonus); return; }
+          const slot = $('.fb-slot', b); const t = Quest.cur(); if (!slot || !t) return;
           const fb = Quest.feedback(t); slot.innerHTML = fb ? `<div class="fb ${fb.warn ? 'warn' : ''}">${fb.html}</div>` : '';
         }));
       }
@@ -6095,6 +6118,7 @@ const Game = {
     const first = !S.finished;
     S.finished = true; if (first) S.finishedAt = Date.now();
     Quest.checkAch(); Store.saveNow();
+    Quest.renderWidget(); Bus.emit('quest');
     if (first) setTimeout(() => Mail.deliver('final_max'), 1500);
     this.showFinal();
   },
@@ -6113,6 +6137,7 @@ const Game = {
       <div class="achl">${ACHIEVEMENTS.filter(a => S.ach[a.id]).map(a => `<span>${a.em} ${esc(a.t)}</span>`).join('')}</div>
       <button class="btn pri back" style="height:38px;padding:0 22px">Вернуться на рабочий стол</button> <button class="btn again" style="height:38px;padding:0 22px">Начать заново</button>
       </div></div>`);
+    if (S.finished && !Quest.cur()) $('.grid', el).before(CmdCourse.bonusCard(() => el.remove()));
     $('#os').appendChild(el);
     Snd.startup();
     $('.back', el).onclick = () => el.remove();
@@ -6324,7 +6349,7 @@ registerApp('teacher', {
                 <label style="font-size:12px;display:flex;gap:6px;align-items:center">Сложность: <select class="inp df" style="height:26px">${Object.entries(DIFF).map(([k, d]) => `<option value="${k}" ${S.player.difficulty === k ? 'selected' : ''}>${d.name}</option>`).join('')}</select></label>
                 <button class="btn sm reset" style="margin-left:auto;color:#c42b1c">⟲ Полный сброс</button></div>
                 <p style="font-size:11.5px;color:#777;margin-top:8px">Переход к главе вперёд автоматически выполняет все предыдущие задания (включая файловые операции). Переход назад сбрасывает отметки, но не возвращает файлы. Секретное слово из пасхалки разработчиков: <b>КОМЕТА</b>.</p></div>
-              <div class="sec"><h3>План занятия на 90 минут</h3><p>0–30 мин · расследование и восстановление ORION (главы 1–7).<br>30–55 мин · расчёты по паспорту стенда (глава 8).<br>55–70 мин · расшифровка пакета (глава 9).<br>70–90 мин · работа в CMD, проверка архива и разбор причины отказа (глава 10).</p><p>Для первого знакомства с CMD выделите отдельные 25–35 минут на практикум в меню «Пуск» → «Терминал (CMD)». Его можно пройти до расследования. По виртуальным файлам выполнено ${CmdCourse.status()} из ${CMD_STEPS.length} упражнений.</p></div>
+              <div class="sec"><h3>План занятия на 90 минут</h3><p>0–30 мин · расследование и восстановление ORION (главы 1–7).<br>30–55 мин · расчёты по паспорту стенда (глава 8).<br>55–70 мин · расшифровка пакета (глава 9).<br>70–90 мин · работа в CMD, проверка архива и разбор причины отказа (глава 10).</p><p>После сдачи досье предложите дополнительный практикум по CMD с экрана итогов. Ориентир — ещё 25–35 минут. По виртуальным файлам выполнено ${CmdCourse.status()} из ${CMD_STEPS.length} упражнений.</p></div>
               <div class="sec"><h3>Задания</h3><table><tr><th>#</th><th>Задание</th><th>Статус</th><th>Подсказки</th><th>Ошибки</th><th></th></tr>
               ${CHAPTERS.map((c, ci) => `<tr class="chrow"><td colspan="6">Глава ${ci + 1}. ${esc(c.title)}</td></tr>` + Quest.chTasks(ci).map(t => { const i = TASKS.indexOf(t), d = S.progress.done[t.id]; const errs = S.errors.filter(e => e.task === t.id).length; return `<tr><td>${i + 1}</td><td>${esc(t.title)}${open[t.id] ? `<div class="sol"><b>Решение:</b> ${esc(t.solution || '')}</div>` : ''}</td><td class="${d ? (d.auto ? 's-auto' : 's-done') : t === cur ? 's-cur' : ''}">${d ? (d.auto ? 'засчитано' : '✓ ' + fmtTime(d.at)) : t === cur ? '▶ сейчас' : '—'}</td><td>${S.hints[t.id] || 0}/3</td><td>${errs || ''}</td><td style="white-space:nowrap"><button class="btn sm so" data-id="${t.id}">${open[t.id] ? 'Скрыть' : 'Решение'}</button> <button class="btn sm rw" data-i="${i}" title="Сделать это задание текущим">↩</button></td></tr>`; }).join('')).join('')}</table></div>
               <div class="sec"><h3>Журнал ошибок (${S.errors.length})</h3><div class="errs">${S.errors.slice().reverse().slice(0, 80).map(e => `<div>${fmtDate(e.at)} · ${e.ch != null ? 'гл. ' + (e.ch + 1) + ' · ' : ''}${esc(e.msg)}</div>`).join('') || '<i>Ошибок нет</i>'}</div></div>

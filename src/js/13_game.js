@@ -148,6 +148,7 @@ const Game = {
     const first = !S.finished;
     S.finished = true; if (first) S.finishedAt = Date.now();
     Quest.checkAch(); Store.saveNow();
+    Quest.renderWidget(); Bus.emit('quest');
     if (first) setTimeout(() => Mail.deliver('final_max'), 1500);
     this.showFinal();
   },
@@ -166,6 +167,7 @@ const Game = {
       <div class="achl">${ACHIEVEMENTS.filter(a => S.ach[a.id]).map(a => `<span>${a.em} ${esc(a.t)}</span>`).join('')}</div>
       <button class="btn pri back" style="height:38px;padding:0 22px">Вернуться на рабочий стол</button> <button class="btn again" style="height:38px;padding:0 22px">Начать заново</button>
       </div></div>`);
+    if (S.finished && !Quest.cur()) $('.grid', el).before(CmdCourse.bonusCard(() => el.remove()));
     $('#os').appendChild(el);
     Snd.startup();
     $('.back', el).onclick = () => el.remove();
@@ -377,7 +379,7 @@ registerApp('teacher', {
                 <label style="font-size:12px;display:flex;gap:6px;align-items:center">Сложность: <select class="inp df" style="height:26px">${Object.entries(DIFF).map(([k, d]) => `<option value="${k}" ${S.player.difficulty === k ? 'selected' : ''}>${d.name}</option>`).join('')}</select></label>
                 <button class="btn sm reset" style="margin-left:auto;color:#c42b1c">⟲ Полный сброс</button></div>
                 <p style="font-size:11.5px;color:#777;margin-top:8px">Переход к главе вперёд автоматически выполняет все предыдущие задания (включая файловые операции). Переход назад сбрасывает отметки, но не возвращает файлы. Секретное слово из пасхалки разработчиков: <b>КОМЕТА</b>.</p></div>
-              <div class="sec"><h3>План занятия на 90 минут</h3><p>0–30 мин · расследование и восстановление ORION (главы 1–7).<br>30–55 мин · расчёты по паспорту стенда (глава 8).<br>55–70 мин · расшифровка пакета (глава 9).<br>70–90 мин · работа в CMD, проверка архива и разбор причины отказа (глава 10).</p><p>Для первого знакомства с CMD выделите отдельные 25–35 минут на практикум в меню «Пуск» → «Терминал (CMD)». Его можно пройти до расследования. По виртуальным файлам выполнено ${CmdCourse.status()} из ${CMD_STEPS.length} упражнений.</p></div>
+              <div class="sec"><h3>План занятия на 90 минут</h3><p>0–30 мин · расследование и восстановление ORION (главы 1–7).<br>30–55 мин · расчёты по паспорту стенда (глава 8).<br>55–70 мин · расшифровка пакета (глава 9).<br>70–90 мин · работа в CMD, проверка архива и разбор причины отказа (глава 10).</p><p>После сдачи досье предложите дополнительный практикум по CMD с экрана итогов. Ориентир — ещё 25–35 минут. По виртуальным файлам выполнено ${CmdCourse.status()} из ${CMD_STEPS.length} упражнений.</p></div>
               <div class="sec"><h3>Задания</h3><table><tr><th>#</th><th>Задание</th><th>Статус</th><th>Подсказки</th><th>Ошибки</th><th></th></tr>
               ${CHAPTERS.map((c, ci) => `<tr class="chrow"><td colspan="6">Глава ${ci + 1}. ${esc(c.title)}</td></tr>` + Quest.chTasks(ci).map(t => { const i = TASKS.indexOf(t), d = S.progress.done[t.id]; const errs = S.errors.filter(e => e.task === t.id).length; return `<tr><td>${i + 1}</td><td>${esc(t.title)}${open[t.id] ? `<div class="sol"><b>Решение:</b> ${esc(t.solution || '')}</div>` : ''}</td><td class="${d ? (d.auto ? 's-auto' : 's-done') : t === cur ? 's-cur' : ''}">${d ? (d.auto ? 'засчитано' : '✓ ' + fmtTime(d.at)) : t === cur ? '▶ сейчас' : '—'}</td><td>${S.hints[t.id] || 0}/3</td><td>${errs || ''}</td><td style="white-space:nowrap"><button class="btn sm so" data-id="${t.id}">${open[t.id] ? 'Скрыть' : 'Решение'}</button> <button class="btn sm rw" data-i="${i}" title="Сделать это задание текущим">↩</button></td></tr>`; }).join('')).join('')}</table></div>
               <div class="sec"><h3>Журнал ошибок (${S.errors.length})</h3><div class="errs">${S.errors.slice().reverse().slice(0, 80).map(e => `<div>${fmtDate(e.at)} · ${e.ch != null ? 'гл. ' + (e.ch + 1) + ' · ' : ''}${esc(e.msg)}</div>`).join('') || '<i>Ошибок нет</i>'}</div></div>

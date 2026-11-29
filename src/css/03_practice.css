@@ -42,3 +42,11 @@
 .cmd-retry { margin-top: 16px; }
 .cmd-retry summary { cursor: pointer; }
 .cmd-retry p { margin: 6px 0; }
+
+.cmd-bonus { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; padding: 18px; border-radius: 12px; background: #eef3ff; color: #182843; text-align: left; }
+.cmd-bonus > div { flex: 1 1 260px; }
+.cmd-bonus h3 { margin: 0 0 5px; font-size: 17px; }
+.cmd-bonus p { margin: 0 0 5px; font-size: 14px; }
+.cmd-bonus small { font-size: 12px; }
+.final .cmd-bonus { margin: 18px 0; }
+.final { align-items: safe center; }

@@ -98,7 +98,7 @@ const Quest = {
     const next = this.cur();
     if (!bulk) {
       if (!next) {
-        this.chapterDone(t.ch); this.renderWidget(); Bus.emit('quest');
+        this.chapterDone(t.ch);
         Game.finale(); return;
       }
       if (next.ch !== t.ch) { this.chapterDone(t.ch); setTimeout(() => this.showChapter(next.ch, t.ch), 1200); }
@@ -318,7 +318,7 @@ const Quest = {
     const doneN = Object.keys(S.progress.done).length;
     const pct = Math.round(doneN / TASKS.length * 100);
     if (!t) {
-      w.innerHTML = `<div class="wt-top"><span>🏆 Дело закрыто</span><button class="wt-min" title="Свернуть">–</button></div><div class="wt-title">${S.finished ? 'Проект ORION спасён!' : 'Запустите ORION!'}</div><div class="wt-fb">Нажмите, чтобы открыть «Расследование»</div><div class="wt-bar"><i style="width:100%"></i></div>`;
+      w.innerHTML = `<div class="wt-top"><span>🏆 Дело закрыто</span><button class="wt-min" title="Свернуть">–</button></div><div class="wt-title">${S.finished ? 'Проект ORION спасён!' : 'Запустите ORION!'}</div><div class="wt-fb">${S.finished ? 'Дополнительное задание · Практикум по терминалу' : 'Нажмите, чтобы открыть «Расследование»'}</div><div class="wt-bar"><i style="width:100%"></i></div>`;
     } else {
       const ct = this.chTasks(t.ch), k = ct.indexOf(t) + 1;
       const fb = this.feedback(t);
@@ -331,7 +331,7 @@ const Quest = {
     }
     w.classList.toggle('mini', !!S.settings.widgetMini);
     $('.wt-min', w).onclick = e => { e.stopPropagation(); S.settings.widgetMini = !S.settings.widgetMini; Store.save(); this.renderWidget(); };
-    w.onclick = () => { const tt = this.cur(); if (tt && tt.lesson && !S.lessonsSeen[tt.lesson]) Lessons.open(tt.lesson, () => this.recheck()); else Apps.detective.launch(); };
+    w.onclick = () => { const tt = this.cur(); if (tt && tt.lesson && !S.lessonsSeen[tt.lesson]) Lessons.open(tt.lesson, () => this.recheck()); else Apps.detective.launch(tt ? undefined : 'task'); };
   }
 };
 
@@ -362,6 +362,7 @@ registerApp('detective', {
           const t = Quest.cur();
           if (!t) {
             body.innerHTML = `<div class="mcard" style="text-align:center"><div style="font-size:48px">🏆</div><h3>Все задания выполнены!</h3><div class="desc">${S.finished ? 'Проект ORION спасён, дело закрыто. Можно пересмотреть итоги или поохотиться за секретами и достижениями.' : 'Осталось запустить игру ORION.exe!'}</div>${S.finished ? '<button class="btn pri fin" style="margin-top:12px">Показать итоги расследования</button>' : ''}</div>`;
+            if (S.finished) body.appendChild(CmdCourse.bonusCard());
             const f = $('.fin', body); if (f) f.onclick = () => Game.showFinal();
             return;
           }
@@ -451,7 +452,10 @@ registerApp('detective', {
         render();
         w.cleanup.push(Bus.on('quest', () => { msg = null; render(); }));
         w.cleanup.push(Bus.on('quest-fb', () => {
-          if (cur !== 'task' || msg) return; const slot = $('.fb-slot', b); const t = Quest.cur(); if (!slot || !t) return;
+          if (cur !== 'task' || msg) return;
+          const bonus = $('.cmd-bonus', b);
+          if (bonus) { CmdCourse.updateBonusCard(bonus); return; }
+          const slot = $('.fb-slot', b); const t = Quest.cur(); if (!slot || !t) return;
           const fb = Quest.feedback(t); slot.innerHTML = fb ? `<div class="fb ${fb.warn ? 'warn' : ''}">${fb.html}</div>` : '';
         }));
       }

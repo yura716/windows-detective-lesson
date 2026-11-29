@@ -52,6 +52,18 @@ const CmdCourse = {
     if (!this.root() || !VFS.attached(this.root()) || VFS.inBin(this.root())) return 0;
     return CMD_STEPS.filter(step => !step.issue()).length;
   },
+  bonusCard(onOpen) {
+    const card = h(`<section class="cmd-bonus"><div><h3>Дополнительное задание · Практикум по терминалу</h3><p>${CMD_STEPS.length} упражнений по CMD. Научись находить файлы, отбирать строки журнала и сравнивать настройки двух версий.</p><small></small></div><button class="btn pri"></button></section>`);
+    this.updateBonusCard(card);
+    $('button', card).onclick = () => { if (onOpen) onOpen(); Apps.terminal.launch(null, true); };
+    return card;
+  },
+  updateBonusCard(card) {
+    const done = this.status(), total = CMD_STEPS.length;
+    const started = this.root() && VFS.attached(this.root()) && !VFS.inBin(this.root());
+    $('small', card).textContent = done === total ? `Практикум пройден · ${done} из ${total}` : `Выполнено ${done} из ${total}`;
+    $('button', card).textContent = done === total ? 'Открыть пройденный практикум' : started ? 'Продолжить практикум' : 'Начать практикум';
+  },
   mount(frame, session, win, focus, print) {
     const side = h('<aside class="cmd-guide"><div class="cmd-guide-head"><b>Практикум по CMD</b><span class="cmd-progress"></span></div><label>Упражнение <select aria-label="Выбрать упражнение"></select></label><div class="cmd-instruction"></div><p class="cmd-feedback" aria-live="polite"></p><div class="cmd-guide-actions"><button class="btn sm cmd-home">В корень практикума</button><button class="btn sm pri cmd-next"></button></div><details class="cmd-retry"><summary>Повторить курс</summary><p>Новая попытка создаст отдельную папку с исходными образцами. Предыдущие файлы останутся на диске.</p><button class="btn sm cmd-fresh">Начать новую попытку</button></details></aside>');
     frame.classList.add('learning'); frame.prepend(side);
@@ -73,7 +85,7 @@ const CmdCourse = {
       fb.classList.toggle('ok', done);
       const next = $('.cmd-next', side);
       next.disabled = !done;
-      next.textContent = last ? (solved === CMD_STEPS.length ? 'К делу ORION →' : 'К пропущенному шагу →') : 'Дальше →';
+      next.textContent = last ? (solved === CMD_STEPS.length ? (Quest.cur() ? 'К делу ORION →' : 'К итогам расследования →') : 'К пропущенному шагу →') : 'Дальше →';
     };
     const draw = () => {
       const s = CMD_STEPS[index];
@@ -95,7 +107,7 @@ const CmdCourse = {
       else {
         const missing = CMD_STEPS.findIndex(s => s.issue());
         if (missing >= 0) go(missing);
-        else { win.close(); Apps.detective.launch(); }
+        else { win.close(); if (S.finished && !Quest.cur()) Game.showFinal(); else Apps.detective.launch('task'); }
       }
     };
     win.cleanup.push(Bus.on('fs', refresh));

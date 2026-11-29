@@ -176,7 +176,7 @@ registerApp('terminal', {
         const update = () => { prompt.textContent = VFS.path(session.cwd) + '>'; };
         const print = msg => { output.textContent += msg; output.scrollTop = output.scrollHeight; };
         if (learn) CmdCourse.mount(frame, session, w, () => { update(); input.focus(); }, print);
-        else {
+        else if (!start || !Quest.cur()) {
           const button = h('<button class="btn cmd-course-entry">Практикум по CMD с нуля →</button>');
           frame.prepend(button); button.onclick = () => Apps.terminal.launch(null, true);
         }
