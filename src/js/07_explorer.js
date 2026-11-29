@@ -450,7 +450,7 @@ class Explorer {
     let test;
     const ql = q.toLowerCase();
     if (/^\*?\.[\wа-яё0-9]+$/i.test(ql)) { const e = ql.replace(/^\*?\./, ''); test = n => n.type === 'file' && VFS.ext(n) === e; }
-    else if (ql.includes('*') || ql.includes('?')) { const re = new RegExp('^' + ql.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$', 'i'); test = n => re.test(n.name); }
+    else if (ql.includes('*') || ql.includes('?')) { const re = filenamePattern(ql); test = n => re.test(n.name); }
     else test = n => n.name.toLowerCase().includes(ql);
     const results = [];
     const walk = id => VFS.children(id).forEach(c => { if (scope !== 'bin' && !visibleNode(c)) return; if (test(c)) results.push(c); if (c.children) walk(c.id); });

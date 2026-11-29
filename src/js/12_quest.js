@@ -97,7 +97,10 @@ const Quest = {
     Store.save();
     const next = this.cur();
     if (!bulk) {
-      if (!next) { this.renderWidget(); Bus.emit('quest'); return; }
+      if (!next) {
+        this.chapterDone(t.ch); this.renderWidget(); Bus.emit('quest');
+        Game.finale(); return;
+      }
       if (next.ch !== t.ch) { this.chapterDone(t.ch); setTimeout(() => this.showChapter(next.ch, t.ch), 1200); }
       else setTimeout(() => this.activate(next), 600);
     }
@@ -373,7 +376,7 @@ registerApp('detective', {
           body.innerHTML = `<div class="mcard"><div class="ch">Глава ${t.ch + 1} · ${esc(ch.title)} · задание ${ct.indexOf(t) + 1} из ${ct.length}</div><h3>${esc(t.title)}</h3>
             <div class="desc">${t.desc}</div>
             ${lessonPending ? `<div class="fb">📘 Перед этим заданием — короткий урок «${esc(LESSONS[t.lesson].title)}». <button class="btn sm pri ls">Открыть урок</button></div>` : ''}
-            ${t.action ? `<div style="margin-top:12px"><button class="btn pri act">${esc(t.action.label)}</button></div>` : ''}
+            ${t.action ? `<div class="task-actions"><button class="btn pri act">${esc(t.action.label)}</button>${t.reference ? `<button class="btn ref">${esc(t.reference.label)}</button>` : ''}</div>` : ''}
             ${extra}
             <div class="fb-slot">${msg ? `<div class="fb ${msg.ok ? '' : 'warn'}">${msg.html}</div>` : fb ? `<div class="fb ${fb.warn ? 'warn' : ''}">${fb.html}</div>` : ''}</div>
             <div class="hints"><span class="hl">Подсказки:</span>${[0, 1, 2].map(i => `<button class="btn sm hb" data-i="${i}" ${i > used ? 'disabled' : ''}>${i < used ? '✓ ' : ''}${['Намёк', 'Подробнее', 'Решение'][i]}${i >= used ? ` (−${cost[i]} XP)` : ''}</button>`).join('')}${t.lesson ? `<button class="btn sm ls2" style="margin-left:auto">📘 Урок</button>` : ''}</div>
@@ -382,6 +385,7 @@ registerApp('detective', {
           const ls = () => Lessons.open(t.lesson, () => { Quest.recheck(); render(); });
           if ($('.ls', body)) $('.ls', body).onclick = ls;
           if ($('.ls2', body)) $('.ls2', body).onclick = ls;
+          if ($('.ref', body)) $('.ref', body).onclick = () => t.reference.run();
           if ($('.act', body)) $('.act', body).onclick = () => t.action.run();
           $$('.hb', body).forEach(e => e.onclick = async () => {
             const i = +e.dataset.i; if (i < used) return;

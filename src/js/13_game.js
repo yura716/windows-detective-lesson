@@ -144,6 +144,7 @@ const Game = {
 
   finale(score) {
     S.orionScore = Math.max(S.orionScore || 0, score || 0);
+    if (Quest.cur()) { Store.save(); Apps.detective.launch(); return; }
     const first = !S.finished;
     S.finished = true; if (first) S.finishedAt = Date.now();
     Quest.checkAch(); Store.saveNow();
@@ -161,10 +162,10 @@ const Game = {
       <div class="grid"><div><b>${S.xp}</b><small>опыт (XP)</small></div><div><b>${done}/${TASKS.length}</b><small>заданий</small></div><div><b>${S.clues.length}/${Object.keys(CLUES).length}</b><small>улик</small></div><div><b>${fmtDur(S.playMs).replace(/ \d+ с$/, '')}</b><small>время</small></div>
       <div><b>${hints}</b><small>подсказок</small></div><div><b>${S.errors.length}</b><small>ошибок исправлено</small></div><div><b>${Object.keys(S.ach).length}/${ACHIEVEMENTS.length}</b><small>достижений</small></div><div><b>${Object.keys(S.secrets).length}/${SECRETS.length}</b><small>секретов</small></div></div>
       <div class="story"><b>Что произошло на самом деле.</b> Вечером 26.11 Максим сделал резервную копию проекта и заметил, что новый NexusUpdater 2.3 ведёт себя странно. В 23:10 апдейтер на его компьютере обновился, и в настройках исказился путь: <code>Project</code> вместо <code>Projects</code>. Ночью в 02:00 программа не нашла папку проекта, свалила ресурсы во временную папку, удалила движок и уровни, а журнал ошибки отправила в Корзину. Вы нашли улики, восстановили проект из правильного бэкапа и сделали новую резервную копию.${S.orionScore ? ` Рекорд в ORION: <b>${S.orionScore}</b> очков.` : ''}</div>
-      <div class="story"><b>Чему вы научились:</b> файлы и папки, диски и пути, размеры (Б, КБ, МБ, ГБ), расширения и сопоставление программ, копирование, перемещение, переименование и удаление, Корзина, горячие клавиши, поиск, скрытые и системные файлы, архивы и сжатие, резервное копирование.</div>
+      <div class="story"><b>Чему вы научились:</b> файлы и папки, диски и пути, размеры (Б, КБ, МБ, ГБ), расширения и сопоставление программ, копирование, перемещение, переименование и удаление, Корзина, горячие клавиши, поиск, скрытые и системные файлы, архивы и сжатие, резервное копирование, расчёт объёма и скорости, двоичная и шестнадцатеричная запись, работа в командной строке.</div>
       <div class="achl">${ACHIEVEMENTS.filter(a => S.ach[a.id]).map(a => `<span>${a.em} ${esc(a.t)}</span>`).join('')}</div>
       <button class="btn pri back" style="height:38px;padding:0 22px">Вернуться на рабочий стол</button> <button class="btn again" style="height:38px;padding:0 22px">Начать заново</button>
-      <p style="opacity:.55;font-size:12px;margin-top:16px">Следующий урок: командная строка (CMD) — управляем компьютером текстовыми командами.</p></div></div>`);
+      </div></div>`);
     $('#os').appendChild(el);
     Snd.startup();
     $('.back', el).onclick = () => el.remove();
@@ -225,7 +226,7 @@ registerApp('orion', {
           S.orionScore = Math.max(S.orionScore || 0, st.score); Quest.checkAch(); Store.save();
           ov.style.display = 'grid';
           ov.innerHTML = `<div><h1>${won ? 'ПОБЕДА' : 'КОРАБЛЬ ПОТЕРЯН'}</h1><p>${won ? 'Пожиратель звёзд повержен, звезда спасена!' : 'Не беда — презентацию это не испортит.'}<br>Счёт: <b>${st.score}</b> · рекорд: <b>${S.orionScore}</b></p>
-            <button class="btn again" style="height:38px;padding:0 20px">↻ Ещё раз</button> <button class="btn pri fin" style="height:38px;padding:0 22px">${S.finished ? 'Итоги расследования' : 'Завершить расследование →'}</button></div>`;
+            <button class="btn again" style="height:38px;padding:0 20px">↻ Ещё раз</button> <button class="btn pri fin" style="height:38px;padding:0 22px">${Quest.cur() ? 'Продолжить расследование →' : 'Итоги расследования'}</button></div>`;
           $('.again', ov).onclick = start;
           $('.fin', ov).onclick = () => { w.close(); Game.finale(st.score); };
         };
@@ -375,6 +376,7 @@ registerApp('teacher', {
                 <label style="font-size:12px;display:flex;gap:6px;align-items:center">Сложность: <select class="inp df" style="height:26px">${Object.entries(DIFF).map(([k, d]) => `<option value="${k}" ${S.player.difficulty === k ? 'selected' : ''}>${d.name}</option>`).join('')}</select></label>
                 <button class="btn sm reset" style="margin-left:auto;color:#c42b1c">⟲ Полный сброс</button></div>
                 <p style="font-size:11.5px;color:#777;margin-top:8px">Переход к главе вперёд автоматически выполняет все предыдущие задания (включая файловые операции). Переход назад сбрасывает отметки, но не возвращает файлы. Секретное слово из пасхалки разработчиков: <b>КОМЕТА</b>.</p></div>
+              <div class="sec"><h3>План занятия на 90 минут</h3><p>0–30 мин · расследование и восстановление ORION (главы 1–7).<br>30–55 мин · расчёты по паспорту стенда (глава 8).<br>55–70 мин · расшифровка пакета (глава 9).<br>70–90 мин · работа в CMD, проверка архива и разбор причины отказа (глава 10).</p></div>
               <div class="sec"><h3>Задания</h3><table><tr><th>#</th><th>Задание</th><th>Статус</th><th>Подсказки</th><th>Ошибки</th><th></th></tr>
               ${CHAPTERS.map((c, ci) => `<tr class="chrow"><td colspan="6">Глава ${ci + 1}. ${esc(c.title)}</td></tr>` + Quest.chTasks(ci).map(t => { const i = TASKS.indexOf(t), d = S.progress.done[t.id]; const errs = S.errors.filter(e => e.task === t.id).length; return `<tr><td>${i + 1}</td><td>${esc(t.title)}${open[t.id] ? `<div class="sol"><b>Решение:</b> ${esc(t.solution || '')}</div>` : ''}</td><td class="${d ? (d.auto ? 's-auto' : 's-done') : t === cur ? 's-cur' : ''}">${d ? (d.auto ? 'засчитано' : '✓ ' + fmtTime(d.at)) : t === cur ? '▶ сейчас' : '—'}</td><td>${S.hints[t.id] || 0}/3</td><td>${errs || ''}</td><td style="white-space:nowrap"><button class="btn sm so" data-id="${t.id}">${open[t.id] ? 'Скрыть' : 'Решение'}</button> <button class="btn sm rw" data-i="${i}" title="Сделать это задание текущим">↩</button></td></tr>`; }).join('')).join('')}</table></div>
               <div class="sec"><h3>Журнал ошибок (${S.errors.length})</h3><div class="errs">${S.errors.slice().reverse().slice(0, 80).map(e => `<div>${fmtDate(e.at)} · ${e.ch != null ? 'гл. ' + (e.ch + 1) + ' · ' : ''}${esc(e.msg)}</div>`).join('') || '<i>Ошибок нет</i>'}</div></div>

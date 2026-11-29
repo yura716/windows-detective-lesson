@@ -724,6 +724,25 @@ kbd{display:inline-block;font-family:var(--font);font-size:11px;padding:1px 6px;
 .final .achl span{background:rgba(255,255,255,.1);border-radius:14px;padding:4px 10px;font-size:12px}
 .final .btn:not(.pri){color:#1a1a1a}
 
+/* ==== 03_practice.css ==== */
+.task-actions, .size-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.task-actions { margin-top: 12px; }
+.size-choices button[aria-pressed="true"], .bit-switches button[aria-pressed="true"] { color: #fff; background: #4734ad; }
+.size-row { display: grid; grid-template-columns: minmax(7em, 1.1fr) minmax(4em, 3fr) 6em; gap: 10px; align-items: center; font-size: 13px; }
+.size-track { background: #e2e6ef; height: 14px; }
+.size-track i { display: block; height: 100%; background: #523cb0; }
+.size-axis > div { display: flex; justify-content: space-between; border-top: 1px solid #717987; color: #4c5261; font-size: 12px; }
+.bit-switches { display: flex; flex-wrap: wrap; gap: 4px; }
+.bit-switches button { height: auto; padding: 5px 9px; text-align: center; }
+.bit-switches small, .bit-switches b { display: block; font-family: var(--mono); }
+.byte-readout { display: block; margin-top: 10px; font-family: var(--mono); }
+.term { display: flex; flex-direction: column; height: 100%; color: #e2e7f2; background: #151821; font: 14px/1.5 var(--mono); padding: 12px; }
+.term pre { flex: 1; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; user-select: text; -webkit-user-select: text; }
+.term form { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; border-top: 1px solid #404655; padding-top: 8px; }
+.term-prompt { overflow-wrap: anywhere; color: #9de3be; }
+.term input { flex: 1 1 12em; min-width: 0; border: 0; outline: none; background: #202532; color: #fff; padding: 4px; font: inherit; }
+.term input:focus { box-shadow: inset 0 -2px #9de3be; }
+
 </style>
 </head>
 <body>
@@ -756,6 +775,10 @@ function h(html) { const t = document.createElement('template'); t.innerHTML = h
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const uid = () => Math.random().toString(36).slice(2, 10);
+
+function filenamePattern(pattern) {
+  return new RegExp('^' + pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$', 'i');
+}
 
 /* ---------- шина событий ---------- */
 const Bus = {
@@ -2895,7 +2918,7 @@ class Explorer {
     let test;
     const ql = q.toLowerCase();
     if (/^\*?\.[\wа-яё0-9]+$/i.test(ql)) { const e = ql.replace(/^\*?\./, ''); test = n => n.type === 'file' && VFS.ext(n) === e; }
-    else if (ql.includes('*') || ql.includes('?')) { const re = new RegExp('^' + ql.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$', 'i'); test = n => re.test(n.name); }
+    else if (ql.includes('*') || ql.includes('?')) { const re = filenamePattern(ql); test = n => re.test(n.name); }
     else test = n => n.name.toLowerCase().includes(ql);
     const results = [];
     const walk = id => VFS.children(id).forEach(c => { if (scope !== 'bin' && !visibleNode(c)) return; if (test(c)) results.push(c); if (c.children) walk(c.id); });
@@ -3469,7 +3492,7 @@ function runExe(n) {
     case 'archiver': return Apps.archiver.launch();
     case 'notepad': return Apps.notepad.launch();
     case 'explorer': return Apps.explorer.launch();
-    case 'cmd': return openConsole('Командная строка', async (out) => { await out('Microsoft Windows [Version 10.0.26100]', '', 20); await out('(c) Корпорация Майкрософт (Microsoft Corporation). Все права защищены.', '', 20); await out(''); await out('Командная строка (CMD) — тема следующего урока!', 'y'); await out('В ней компьютером управляют текстовыми командами: dir, cd, copy, del...', 'c'); });
+    case 'cmd': return Apps.terminal.launch();
     case 'calc': return Dialog.alert('Калькулятор недоступен в учебной копии компьютера.', { title: 'Калькулятор' });
     case 'updater': return Dialog.show({ title: 'NexusUpdater 2.3', icon: 'warn', head: 'Последнее обновление завершено с ошибками', text: 'Код ошибки: 0x80070003 (путь не найден).\nПовторный запуск отключён администратором.', note: '🕵️ Детектив не перезапускает подозрительную программу, пока не выяснил, почему она сломалась.' });
     case 'setup': case 'installer': return Dialog.show({ title: 'Контроль учётных записей', icon: 'shield', head: 'Разрешить этому приложению вносить изменения на вашем устройстве?', text: `${n.name}\nИздатель: неизвестен`, note: '⚠️ <b>EXE</b> — это программа: она может делать с компьютером что угодно. Запускай только файлы из надёжных источников. В учебной копии установка отключена.', buttons: [{ t: 'Нет', v: 'n', pri: true }, { t: 'Да', v: 'y' }] }).then(v => { if (v === 'y') Dialog.alert('Установка отключена в учебной копии компьютера.', { title: 'Установщик' }); });
@@ -3948,6 +3971,147 @@ registerApp('sorter', {
   }
 });
 
+// ==== 09_terminal.js ====
+/* Учебная командная строка работает с теми же узлами, что и Проводник. */
+const Terminal = {
+  help: [
+    'dir [папка или маска]   список объектов и точные размеры в байтах',
+    'cd [путь]              перейти в папку или узнать текущий путь',
+    'type файл              прочитать текстовый файл',
+    'mkdir папка            создать одну папку',
+    'copy файл назначение   скопировать файл в папку или под новым именем',
+    'fc файл1 файл2         сравнить строки двух текстовых файлов',
+    'fc файл1 файл2 > отчёт.txt   записать различия в новый текстовый файл',
+    'cls                    очистить экран',
+    'Пути с пробелами заключай в двойные кавычки. .. означает родительскую папку.'
+  ].join('\n'),
+
+  run(session, line) {
+    if ((line.match(/"/g) || []).length % 2) throw Error('Закрой двойные кавычки в пути.');
+    const words = (line.match(/(?:"[^"]*"|[^\s"]+)+/g) || []).map(s => s.replace(/"/g, ''));
+    const cmd = (words.shift() || '').toLowerCase();
+    let cwd = VFS.get(session.cwd);
+    if (!cwd || !VFS.attached(cwd) || VFS.inBin(cwd)) cwd = P('D:');
+    session.cwd = cwd.id;
+    const [a, b] = words;
+    const lookup = path => {
+      const n = VFS.resolve(path, cwd.id);
+      if (!n || !['file', 'folder', 'drive'].includes(n.type) || VFS.inBin(n)) throw Error('Путь не найден: ' + path);
+      return n;
+    };
+    const folder = n => {
+      if (n.type === 'file') throw Error('Здесь нужна папка: ' + n.name);
+      return n;
+    };
+    const readable = path => {
+      const n = lookup(path);
+      if (!TEXT_FMTS.has(n.fmt)) throw Error('Команда читает текстовые файлы.');
+      return String(n.content ?? '');
+    };
+    const count = (min, max = min) => {
+      if (words.length < min || words.length > max) throw Error('Проверь аргументы. Справка: help. Пути с пробелами возьми в кавычки.');
+    };
+    const destination = (path, source) => {
+      const clean = VFS.normPath(path);
+      const i = clean.lastIndexOf('\\');
+      const existing = VFS.resolve(clean, cwd.id);
+      const useFolder = source && existing && existing.type !== 'file';
+      const parent = folder(useFolder ? lookup(clean) : i < 0 ? cwd : lookup(clean.slice(0, i)));
+      const name = useFolder ? source.name : clean.slice(i + 1);
+      const invalid = VFS.validName(name);
+      if (invalid || /[. ]$/.test(name)) throw Error(invalid || 'Имя не может заканчиваться точкой или пробелом.');
+      if ((parent.type !== 'drive' && VFS.isProtected(parent)) || VFS.inBin(parent)) throw Error('Эта папка защищена.');
+      if (VFS.childByName(parent.id, name)) throw Error('Уже существует: ' + name + '. Выбери другое имя.');
+      return { parent, name };
+    };
+    switch (cmd) {
+      case 'help': count(0); return this.help;
+      case 'cls': count(0); return '';
+      case 'cd': {
+        count(0, 1);
+        if (a) session.cwd = folder(lookup(a)).id;
+        return VFS.path(session.cwd);
+      }
+      case 'dir': {
+        count(0, 1);
+        const spec = (a || '.').replace(/\//g, '\\');
+        const i = spec.lastIndexOf('\\');
+        const mask = /[*?]/.test(spec);
+        const dir = folder(lookup(mask ? (i < 0 ? '.' : spec.slice(0, i)) : spec));
+        // При отсутствии разделителя маска относится к текущей папке.
+        const pattern = mask ? spec.slice(i + 1) : '*';
+        const regex = filenamePattern(pattern);
+        const list = VFS.children(dir.id).filter(n => (!n.hidden || S.settings.showHidden) && (!n.system || S.settings.showSystem) && regex.test(n.name));
+        return [VFS.path(dir.id), ...list.map(n => (n.type === 'file' ? String(n.size) + ' Б' : '<ПАПКА>').padEnd(14) + n.name), 'Объектов: ' + list.length].join('\n');
+      }
+      case 'type': count(1); return readable(a);
+      case 'mkdir': {
+        count(1);
+        const { parent, name } = destination(a);
+        return VFS.path(Undo.group('Создание папки', () => VFS.create(parent.id, { type: 'folder', name, user: true })).id);
+      }
+      case 'copy': {
+        count(2);
+        const src = lookup(a);
+        if (src.type !== 'file') throw Error('Выбери один файл для копирования.');
+        const { parent, name } = destination(b, src);
+        return VFS.path(Undo.group('Копирование файла', () => VFS.clone(src.id, parent.id, name)).id);
+      }
+      case 'fc': {
+        if (words.length !== 2 && !(words.length === 4 && words[2] === '>')) throw Error('Формат: fc файл1 файл2 [> отчёт.txt]');
+        const left = readable(a).split(/\r?\n/), right = readable(b).split(/\r?\n/), diff = [];
+        for (let i = 0; i < Math.max(left.length, right.length); i++) {
+          if (left[i] !== right[i]) diff.push('Строка ' + (i + 1) + '\n  < ' + (left[i] ?? '[конец файла]') + '\n  > ' + (right[i] ?? '[конец файла]'));
+        }
+        const result = diff.join('\n') || 'Тексты совпадают.';
+        if (words.length === 2) return result;
+        const { parent, name } = destination(words[3]);
+        if (!name.toLowerCase().endsWith('.txt')) throw Error('Для отчёта укажи расширение .txt.');
+        const report = Undo.group('Сохранение сравнения', () => VFS.create(parent.id, { name, type: 'file', fmt: 'text', content: result, size: VFS.sizeOfContent(result), user: true }));
+        return VFS.path(report.id);
+      }
+      default: throw Error('Неизвестная команда. Введи help для справки.');
+    }
+  }
+};
+
+registerApp('terminal', {
+  name: 'Терминал (CMD)', icon: ICON.console,
+  launch(start) {
+    const session = { cwd: start || P('D:').id };
+    return WM.open({
+      app: 'terminal', title: 'Терминал · учебная CMD', icon: ICON.console, w: 790, h: 500,
+      body: b => {
+        b.innerHTML = '<div class="term"><pre role="log" aria-live="polite"></pre><form><span class="term-prompt"></span><input aria-label="Введите команду" spellcheck="false" autocomplete="off"></form></div>';
+        const output = $('pre', b), input = $('input', b), prompt = $('.term-prompt', b), form = $('form', b);
+        output.textContent = 'Учебная CMD · help — список команд. Стрелки ↑ и ↓ — история.\n';
+        const history = [];
+        let pos = 0;
+        const update = () => { prompt.textContent = VFS.path(session.cwd) + '>'; };
+        form.onsubmit = e => {
+          e.preventDefault();
+          const line = input.value.trim();
+          if (!line) return;
+          history.push(line); pos = history.length;
+          output.textContent += '\n' + prompt.textContent + ' ' + line + '\n';
+          try {
+            const result = Terminal.run(session, line);
+            if (line.toLowerCase() === 'cls') output.textContent = '';
+            else output.textContent += result + '\n';
+          } catch (err) { output.textContent += err.message + '\n'; }
+          update(); input.value = ''; output.scrollTop = output.scrollHeight;
+        };
+        input.onkeydown = e => {
+          if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+          e.preventDefault(); pos = clamp(pos + (e.key === 'ArrowUp' ? -1 : 1), 0, history.length);
+          input.value = history[pos] || '';
+        };
+        update(); input.focus();
+      }
+    });
+  }
+});
+
 // ==== 10_lessons.js ====
 /* ============ УЧЕБНЫЕ МОДУЛИ «NEXUS Academy» ============
    Каждый модуль: объяснение → интерактивная демонстрация → переход к практике */
@@ -3967,16 +4131,29 @@ const LESSONS = {
   sizes: {
     title: 'Диски и размеры файлов', em: '💽', pages: [
       { h: 'Локальные диски', html: `<p>Файлы хранятся на <b>накопителях</b> — жёстких дисках (HDD) и SSD. Windows даёт каждому разделу <b>букву</b>:</p><ul><li><b>C:</b> — системный диск. Здесь живут Windows, программы и папки пользователей.</li><li><b>D:</b> — обычно диск для данных: проекты, фото, видео.</li></ul><p>Буквы A: и B: исторически занимали дисководы для дискет, поэтому жёсткие диски начинаются с C:.</p><div class="box">Если открыть <b>свойства диска</b>, Windows покажет, сколько места занято и сколько свободно.</div>` },
-      { h: 'Единицы измерения', html: `<table><tr><th>Единица</th><th>Сколько это</th><th>Пример</th></tr><tr><td>1 байт</td><td>8 бит</td><td>одна буква</td></tr><tr><td>1 КБ (килобайт)</td><td>1024 байта</td><td>полстраницы текста</td></tr><tr><td>1 МБ (мегабайт)</td><td>1024 КБ</td><td>фото в соцсети, минута MP3</td></tr><tr><td>1 ГБ (гигабайт)</td><td>1024 МБ</td><td>фильм, большая игра — десятки ГБ</td></tr><tr><td>1 ТБ (терабайт)</td><td>1024 ГБ</td><td>целый жёсткий диск</td></tr></table>
+      { h: 'Единицы измерения', html: `<table><tr><th>Единица</th><th>Сколько это</th><th>Пример</th></tr><tr><td>1 байт</td><td>8 бит</td><td>один символ ASCII</td></tr><tr><td>1 КиБ (в Проводнике «КБ»)</td><td>1024 байта</td><td>полстраницы текста</td></tr><tr><td>1 МиБ (в Проводнике «МБ»)</td><td>1024 КиБ</td><td>фото в соцсети, минута MP3</td></tr><tr><td>1 ГиБ (в Проводнике «ГБ»)</td><td>1024 МиБ</td><td>фильм, большая игра — десятки ГБ</td></tr><tr><td>1 ТиБ (в Проводнике «ТБ»)</td><td>1024 ГиБ</td><td>целый жёсткий диск</td></tr></table>
         <div class="demo"><div class="demo-h">Переводчик единиц</div><div style="display:flex;gap:8px;align-items:center"><input class="inp" id="lz-v" type="number" value="3" style="width:120px"><select class="inp" id="lz-u" style="width:110px"><option value="0">байт</option><option value="1">КБ</option><option value="2" selected>МБ</option><option value="3">ГБ</option></select></div><div class="sz-scale" id="lz-out"></div></div>`, mount: el => {
         const upd = () => { const v = +$('#lz-v', el).value || 0, u = +$('#lz-u', el).value; const b = v * Math.pow(1024, u); $('#lz-out', el).innerHTML = ['байт', 'КБ', 'МБ', 'ГБ'].map((n, i) => { const x = b / Math.pow(1024, i); return `<div class="row"><b style="width:50px">${n}</b><span>${x >= 1e6 ? fmtNum(x) : (Math.round(x * 1000) / 1000).toString().replace('.', ',')}</span></div>`; }).join(''); };
         $('#lz-v', el).oninput = upd; $('#lz-u', el).onchange = upd; upd();
       } },
-      { h: 'Сравни на глаз', html: `<p>Нажимай на объекты: полоска показывает размер в <b>логарифмическом</b> масштабе (каждое деление — в 1000 раз больше).</p><div class="demo"><div style="display:flex;gap:6px;flex-wrap:wrap" id="lz-btn"></div><div class="sz-scale" id="lz-bars" style="margin-top:12px"></div></div><div class="box">🕵️ <b>Практика:</b> открой свойства диска <b>D:</b> (правая кнопка мыши → «Свойства»).</div>`, mount: el => {
-        const items = [['Буква', 1], ['СМС', 140], ['Страница текста', 2000], ['Фото', 3e6], ['Песня MP3', 5e6], ['Трейлер ORION', 186 * MB], ['Фильм', 2 * GB], ['Игра', 60 * GB]];
-        const shown = new Set([0, 3]);
-        const draw = () => { $('#lz-bars', el).innerHTML = items.filter((_, i) => shown.has(i)).map(([n, b]) => `<div class="row"><span style="width:130px">${n}</span><div class="bar" style="width:${Math.max(4, Math.log10(b) / Math.log10(60 * GB) * 360)}px"></div><span>${fmtSize(b)}</span></div>`).join(''); };
-        items.forEach(([n], i) => { const bt = h(`<button class="btn sm">${n}</button>`); bt.onclick = () => { shown.has(i) ? shown.delete(i) : shown.add(i); draw(); }; $('#lz-btn', el).appendChild(bt); });
+      { h: 'Сравни на глаз', html: `<p>Выбери файлы для сравнения. Самый большой из выбранных занимает всю шкалу. Файл вдвое меньше займёт половину той же длины.</p><div class="demo"><div class="size-choices" id="lz-btn"></div><div class="sz-scale" id="lz-bars" aria-live="polite"></div></div><div class="box">Если маленькая полоска тоньше пикселя, смотри подпись с размером. Убери крупные файлы, чтобы рассмотреть мелкие. Затем открой свойства виртуального диска D:.</div>`, mount: el => {
+        const items = [['Буква ASCII', 1], ['СМС', 140], ['Страница текста', 2000], ['Фото', 3 * MB], ['Песня MP3', 5 * MB], ['Трейлер ORION', 186 * MB], ['Фильм', 2 * GB], ['Игра', 60 * GB]];
+        const shown = new Set([1, 7]);
+        const bars = $('#lz-bars', el);
+        function draw() {
+          const selected = items.filter((_, i) => shown.has(i));
+          if (!selected.length) { bars.textContent = 'Выбери хотя бы один файл.'; return; }
+          const max = Math.max(...selected.map(item => item[1]));
+          bars.innerHTML = selected.map(([name, bytes]) => `<div class="size-row"><span>${name}</span><div class="size-track"><i style="width:${bytes / max * 100}%"></i></div><span>${fmtSize(bytes)}</span></div>`).join('') + `<div class="size-row size-axis"><span></span><div><span>0</span><span>${fmtSize(max)}</span></div></div>`;
+        }
+        items.forEach(([name], i) => {
+          const button = h(`<button class="btn sm" aria-pressed="${shown.has(i)}">${name}</button>`);
+          button.onclick = () => {
+            if (shown.has(i)) shown.delete(i); else shown.add(i);
+            button.setAttribute('aria-pressed', String(shown.has(i))); draw();
+          };
+          $('#lz-btn', el).appendChild(button);
+        });
         draw();
       } }
     ]
@@ -4101,6 +4278,50 @@ const Lessons = {
     };
     return win;
   }
+};
+
+// ==== 10_practice_lessons.js ====
+LESSONS.measure = {
+  title: 'От битов до времени передачи', em: '📡', pages: [
+    { h: 'Когда брать 8, 1000 или 1024', html: '<p>В одном байте 8 бит. Индекс цвета глубиной 4 бита занимает половину байта: два пикселя помещаются в один байт.</p><table><tr><th>Обозначение</th><th>Размер</th></tr><tr><td>кБ (килобайт)</td><td>1000 байт</td></tr><tr><td>КиБ (кибибайт)</td><td>1024 байта</td></tr><tr><td>МиБ (мебибайт)</td><td>1024 КиБ</td></tr></table><p>Проводник симулятора использует привычные для Windows подписи КБ и МБ для двоичных величин. В паспорте стенда инженер пишет КиБ явно. Для скорости смотри единицу в паспорте: бит/с или байт/с.</p>' },
+    { h: 'Пересчёт сырой записи', html: '<p>У кадра 32 × 16 пикселей с глубиной 2 бита. В строке 32 × 2 = 64 бита, то есть 8 байт. В шестнадцати строках 128 байт. Это размер данных без заголовка и сжатия.</p><p>Стереозапись длительностью 2 с при частоте 8000 Гц содержит 16000 отсчётов <b>на канал</b>. При двух каналах и 8 битах на отсчёт файл занимает 16000 × 2 × 1 = 32000 байт.</p><div class="box">Перед расчётом выпиши единицу каждого множителя. В ответе «байт» должны сократиться секунды, каналы и отсчёты.</div>' },
+    { h: 'Полезные данные и накладные расходы', html: '<p>На карте объёмом 16 КиБ прошивка заняла 2 КиБ. Для записей осталось 14 КиБ. Два файла по 8 КиБ уже не поместятся.</p><p>Канал передаёт 8192 бит/с. Чтобы передать 2048 байт, нужно 2048 × 8 / 8192 = 2 секунды. Если к каждому из двух блоков добавить заголовок в 32 байта, передать придётся 2112 байт.</p><div class="box">Открой паспорт стенда и рабочий лист из карточки задания. Заполняй значения после знака =. Дроби можно писать с запятой или точкой. После Ctrl+S вернись в «Расследование» за результатом.</div>' }
+  ]
+};
+
+LESSONS.radix = {
+  title: 'Как прочитать байт', em: '🔢', pages: [
+    { h: 'Один байт, три записи', html: '<p>DEC обозначает десятичную запись, BIN — двоичную, HEX — шестнадцатеричную. Например, 26 DEC = 00011010 BIN = 1A HEX. Это одно значение.</p><p>Справа налево веса битов равны 1, 2, 4, 8, 16, 32, 64, 128. Переключи биты и собери число 26. Затем прибавь единицу младшим битом.</p><div class="demo"><div class="bit-switches"></div><output class="byte-readout"></output></div>', mount(el) {
+      let byte = 0;
+      const switches = $('.bit-switches', el), readout = $('.byte-readout', el);
+      const buttons = Array.from({ length: 8 }, (_, index) => {
+        const weight = 2 ** (7 - index);
+        const button = h('<button class="btn" type="button"></button>');
+        button.setAttribute('aria-label', 'Бит ' + (7 - index) + ', вес ' + weight);
+        button.onclick = () => { byte ^= weight; draw(); };
+        switches.appendChild(button);
+        return { button, weight };
+      });
+      function draw() {
+        for (const { button, weight } of buttons) {
+          const on = Boolean(byte & weight);
+          button.innerHTML = '<small>' + weight + '</small><b>' + Number(on) + '</b>';
+          button.setAttribute('aria-pressed', String(on));
+        }
+        readout.textContent = byte + ' DEC  =  ' + byte.toString(2).padStart(8, '0') + ' BIN  =  ' + byte.toString(16).toUpperCase().padStart(2, '0') + ' HEX';
+      }
+      draw();
+    } },
+    { h: 'Зачем делить байт пополам', html: '<p>Тетрада — четыре бита. Она может хранить 16 значений, поэтому для записи тетрады хватает одной цифры HEX.</p><table><tr><th>DEC</th><td>10</td><td>11</td><td>12</td><td>13</td><td>14</td><td>15</td></tr><tr><th>HEX</th><td>A</td><td>B</td><td>C</td><td>D</td><td>E</td><td>F</td></tr></table><p>Например, 3A HEX = 0011 1010 BIN. Для перевода в DEC умножь старшую цифру на 16 и добавь младшую: 3 × 16 + 10 = 58.</p><p>Для обратного перевода раздели 58 на 16: целая часть 3, остаток 10. Получится 3A. В двоичных полях рабочих листов сохрани все разряды, включая ведущие нули.</p>' },
+    { h: 'Флаги и контрольный байт', html: '<p>Иногда один бит хранит отдельный ответ «да» или «нет». В байте 00010010 установлены биты 4 и 1: отсчёт начинается с 0 справа. Значение каждого флага описано в протоколе.</p><p>Для простой проверки передачи регистратор складывает значения полей и оставляет младший байт суммы. Например, 250 + 12 = 262. Один полный круг из 256 отброшен, в контрольном байте остаётся 6.</p><div class="box">Две разные записи могут дать одинаковую сумму. Сверяй и поля пакета, и контрольный байт.</div>' }
+  ]
+};
+
+LESSONS.terminal = {
+  title: 'Командная строка детектива', em: '⌨️', pages: [
+    { h: 'Где я и что здесь лежит?', html: '<p>Часть строки перед знаком &gt; показывает текущую папку. После него введи одну команду и нажми Enter. Терминал открывается из «Пуска» или кнопкой в задании.</p><table><tr><th>Команда</th><th>Что произойдёт</th></tr><tr><td><code>dir</code></td><td>Покажет имена и размеры в байтах</td></tr><tr><td><code>cd Исходники</code></td><td>Откроет вложенную папку</td></tr><tr><td><code>dir *.ini</code></td><td>Покажет только имена с расширением .ini</td></tr><tr><td><code>type До.ini</code></td><td>Выведет текст</td></tr><tr><td><code>cd ..</code></td><td>Вернёт на один уровень вверх</td></tr></table><p>Путь с пробелами заключай в двойные кавычки. Можно использовать полный путь или путь от текущей папки.</p>' },
+    { h: 'Рабочая копия и протокол сравнения', html: '<p><code>mkdir Черновики</code> создаст папку. <code>copy До.ini Черновики</code> положит туда копию файла. Те же изменения сразу видны в Проводнике.</p><p><code>fc До.ini После.ini</code> выведет различия. Знак &lt; обозначает строку первого файла, &gt; — второго. Чтобы сохранить вывод, добавь в конец команды <code>&gt; Разница.txt</code>. Для вывода нужно новое имя файла.</p><div class="box">Команда help открывает справку. Стрелка ↑ возвращает предыдущую команду, чтобы отредактировать путь и попробовать снова.</div>' }
+  ]
 };
 
 // ==== 11_chapters.js ====
@@ -4671,6 +4892,299 @@ const ACHIEVEMENTS = [
 const RANKS = [[0, 'Стажёр'], [250, 'Младший детектив'], [600, 'Детектив'], [1000, 'Старший детектив'], [1500, 'Главный криминалист'], [2100, 'Легенда NEXUS']];
 const CRITICAL_TAGS = new Set([...IMG_TAGS, ...AUD_TAGS, 'settings_bad', 'keybinds', 'story', 'readme_assets', 'asset_list', 'design_doc', 'orion_exe', 'crash_report', 'upd_err', 'draft', 'bk1112', 'bk1126', 'bk1127', 'max_note', 'upd_ini', 'leaderboard', 'backup_dir', 'orion_dir', 'assets_dir', 'inbox_dir', 'lab_dir', 'snake', 'cat', 'projdb', 'big_video', 'backup_bat', 'check_bat', 'trailer', 'server_log', 'teaser', 'dev_secret']);
 
+// ==== 11_forensics.js ====
+/* Приёмка ORION. Первые семь глав сохраняют порядок и идентификаторы. */
+const LAB_FILES = {
+  'Стенд.txt': [
+    'Стенд ORION / сеанс 75',
+    'Показания сняты до упаковки. Заголовки файлов и сжатие не учитываются.',
+    'Кадр: 96 × 64 пикселя, индекс цвета занимает 4 бита, строки без отступов.',
+    'Звук: 3 секунды, 8192 отсчёта в секунду, 1 канал, 16 бит на отсчёт.',
+    'Журнал: 6 КиБ.',
+    'Карта: 64 КиБ, из них 4 КиБ зарезервированы прошивкой.',
+    'Канал: 32768 бит/с. Данные идут блоками по 1024 байта.',
+    'Радиоверсия протокола добавляет к каждому блоку 128 байт заголовка.',
+    'Второй носитель для радиокопии: 64 КиБ, без резерва.',
+    'Склад: SSD с маркировкой 2 ГБ (десятичные). Резерв 128 МиБ, образ системы 1,5 ГиБ. Один выпуск занимает 64 МиБ.'
+  ].join('\n'),
+  'Протокол.txt': [
+    'Формат кадра v1. Все поля без знака.',
+    'Три байта слева направо: номер станции, флаги, номер сеанса.',
+    'Станция в журнале записана как 2D (HEX).',
+    'Флаги на индикаторе: 1011 0110 (BIN). Биты нумеруются справа с нуля.',
+    'Бит 7: готовность, бит 3: авария, бит 2: запись разрешена.',
+    'Номер сеанса в заявке оператора: 75 (DEC).',
+    'Контрольный байт: сложи три значения и возьми остаток от деления на 256.',
+    'Приёмка требует и верный номер сеанса, и верный контрольный байт.'
+  ].join('\n'),
+  'A.log': 'station=2D\nflags=B6\nsession=4B\ncheck=2F',
+  'B.log': 'station=2D\nflags=B6\nsession=4B\ncheck=2E',
+  'C.log': 'station=2D\nflags=B6\nsession=4C\ncheck=2F',
+  'До.ini': 'profile=ORION\nblock_bytes=1024\nreserve_kib=4\nrate_bps=32768',
+  'После.ini': 'profile=ORION\nblock_bytes=1024\nreserve_kib=8\nrate_bps=32768'
+};
+
+const MEASURE_SHEETS = [
+  {
+    id: 'raster', title: 'Сколько памяти занимает один кадр?', file: '01-кадр.txt', lesson: 'measure',
+    prompt: 'Прочитай параметры изображения в Исходники\\Стенд.txt. Восстанови путь от одного пикселя до размера всего кадра.',
+    fields: [['Пикселей', 6144], ['Бит в строке', 384], ['Байт в строке', 48], ['Кадр в КиБ', 3]],
+    hints: ['Строка проходит по ширине кадра.', 'Умножь ширину на глубину цвета. В одном байте 8 бит.', '96 × 64 = 6144 пикселя. В строке 384 бита, или 48 байт. На 64 строки нужно 3 КиБ.']
+  },
+  {
+    id: 'sound', title: 'Проверь размер звуковой дорожки', file: '02-звук.txt',
+    prompt: 'По паспорту стенда рассчитай объём несжатой записи. Учти длительность, частоту, число каналов и разрядность.',
+    fields: [['Отсчётов на канал за запись', 24576], ['Байт на отсчёт одного канала', 2], ['Запись в байтах', 49152], ['Запись в КиБ', 48]],
+    hints: ['Частота показывает число отсчётов за одну секунду.', 'Размер в байтах = секунды × частота × каналы × (разрядность / 8).', 'За три секунды получится 24576 отсчётов. По 2 байта каждый — 49152 байта, или 48 КиБ.']
+  },
+  {
+    id: 'card', title: 'Поместится ли сеанс на карту?', file: '03-карта.txt',
+    prompt: 'Сложи кадр, запись и журнал. Учти резерв прошивки. Определи, сколько полных сеансов поместится на пустую карту и сколько места останется после одного.',
+    fields: [['Полезная ёмкость в байтах', 61440], ['Сеанс в байтах', 58368], ['Полных сеансов', 1], ['Остаток в КиБ', 3]],
+    hints: ['Резерв нужно вычесть из ёмкости до деления.', 'Полезная ёмкость — 60 КиБ. Сложи размеры трёх частей в одинаковых единицах.', '60 КиБ = 61440 байт. Сеанс занимает 57 КиБ = 58368 байт. Влезет один, останется 3 КиБ.']
+  },
+  {
+    id: 'wire', title: 'Почему второй носитель переполнился?', file: '04-канал.txt',
+    prompt: 'Для исходного сеанса найди время передачи без заголовков. Затем разбей его на блоки и прибавь заголовок к каждому. На сколько байт радиокопия превышает ёмкость второго носителя?',
+    fields: [['Секунд без заголовков', 14.25], ['Блоков', 57], ['Радиокопия в байтах', 65664], ['Превышение в байтах', 128]],
+    hints: ['Скорость дана в битах за секунду. Сначала переведи размер сеанса в биты.', 'У каждого блока 1024 байта данных и ещё 128 байт заголовка. На втором носителе резерва нет.', '58368 × 8 / 32768 = 14,25 с. 57 × 1152 = 65664 байта. Ёмкость 65536 байт, превышение 128 байт.']
+  },
+  {
+    id: 'storage', title: 'Сколько выпусков войдёт на складской SSD?', file: '05-хранилище.txt',
+    prompt: 'В последней строке паспорта единицы производителя и инженера различаются. Переведи ёмкость SSD в байты, а размер образа системы в МиБ. Вычти резерв и образ, размести столько целых выпусков, сколько поместится, и найди точный остаток.',
+    fields: [['Ёмкость SSD в байтах', 2000000000], ['Образ в МиБ', 1536], ['Целых выпусков', 3], ['Остаток в байтах', 53842944]],
+    hints: ['Здесь 1 ГБ = 1000³ байт, а 1 ГиБ = 1024 МиБ.', 'Вычитай только величины в одинаковых единицах. Выпуск занимает 64 × 1024² байт.', '2 ГБ = 2000000000 байт. Образ = 1536 МиБ. После резерва, образа и трёх выпусков остаётся 2000000000 − (128 + 1536 + 3 × 64) × 1048576 = 53842944 байта.']
+  }
+];
+
+const RADIX_SHEETS = [
+  {
+    id: 'station', title: 'Опознай станцию по двум цифрам', file: '06-станция.txt', lesson: 'radix',
+    prompt: 'Найди HEX-код станции в Исходники\\Протокол.txt. Запиши обе тетрады по четыре бита, а затем вычисли десятичный номер.',
+    fields: [['Старшая тетрада BIN', '0010'], ['Младшая тетрада BIN', '1101'], ['Станция DEC', 45]],
+    hints: ['Одна шестнадцатеричная цифра кодирует четыре бита.', 'D означает 13. Слева стоят шестнадцатки, справа единицы.', '2 → 0010, D → 1101. Число 2D равно 2 × 16 + 13 = 45.']
+  },
+  {
+    id: 'flags', title: 'Прочитай показания индикатора', file: '07-флаги.txt',
+    prompt: 'Переведи байт флагов из протокола в HEX и DEC. Для каждого названного датчика запиши 1, если его бит установлен, или 0, если сброшен.',
+    fields: [['Флаги HEX', 'B6'], ['Флаги DEC', 182], ['Готовность', 1], ['Авария', 0], ['Запись разрешена', 1]],
+    hints: ['Младший бит стоит справа. У крайнего справа номер 0.', 'Веса установленных разрядов здесь 128, 32, 16, 4 и 2.', '1011 0110 = B6 = 182. Биты 7, 3 и 2 равны 1, 0 и 1.']
+  },
+  {
+    id: 'session', title: 'Закодируй номер сеанса', file: '08-сеанс.txt',
+    prompt: 'Переведи десятичный номер из заявки оператора в восьмибитную запись и две цифры HEX. Найди также код следующего сеанса для проверки соседней записи.',
+    fields: [['Сеанс BIN', '01001011'], ['Сеанс HEX', '4B'], ['Следующий сеанс HEX', '4C']],
+    hints: ['Выбери степени двойки, которые в сумме дают номер сеанса.', '75 = 64 + 8 + 2 + 1. Байт дополняют нулями слева.', '75 → 01001011 → 4B. Следующий номер 76 → 4C.']
+  },
+  {
+    id: 'checksum', title: 'Вычисли контрольный байт', file: '09-контроль.txt',
+    prompt: 'По правилу из протокола вычисли сумму трёх полей до ограничения разрядности. Запиши контрольный байт в трёх системах. Он понадобится при отборе журнала.',
+    fields: [['Сумма DEC', 302], ['Контроль DEC', 46], ['Контроль HEX', '2E'], ['Контроль BIN', '00101110']],
+    hints: ['Складывай значения полей в одной системе.', 'Если сумма больше 255, отбрось полные группы по 256.', '45 + 182 + 75 = 302. Остаток 46 = 2E = 00101110.']
+  }
+];
+
+const LAB_SHEETS = [...MEASURE_SHEETS, ...RADIX_SHEETS];
+
+const LAB_DIAGNOSIS = {
+  id: 'diagnosis', title: 'Объясни отказ после обновления', file: '10-диагноз.txt',
+  prompt: 'Сравни До.ini и После.ini командой fc. Запиши изменившийся ключ, новое значение в КиБ, доступную теперь ёмкость и число байт, которых не хватает для одного исходного сеанса.',
+  fields: [['Ключ', 'reserve_kib'], ['Новый резерв в КиБ', 8], ['Доступно в КиБ', 56], ['Не хватает байт', 1024]],
+  hints: ['fc выводит строку исходного файла со знаком < и нового со знаком >.', 'Из 64 КиБ вычти новое значение резерва. Сравни результат с исходным сеансом из листа 03.', 'Изменился reserve_kib: теперь 8 КиБ. Доступно 56 КиБ. Для сеанса 57 КиБ не хватает 1024 байт.']
+};
+
+const Intake = {
+  allSheets: [...LAB_SHEETS, LAB_DIAGNOSIS],
+  path(...parts) { return pj(S.intakePath, ...parts); },
+  template(sheet, solved = false) {
+    return [sheet.title, sheet.prompt, '', ...sheet.fields.map(([key, value]) => key + ' = ' + (solved ? value : ''))].join('\n');
+  },
+  makeFile(parent, name, fmt, content) {
+    return VFS.create(parent.id, { name, type: 'file', fmt, content, size: VFS.sizeOfContent(content) });
+  },
+  prepare() {
+    for (const file of Object.keys(LAB_FILES)) CRITICAL_TAGS.add('intake_source_' + file);
+    if (S.intakePath) return;
+    const drive = P('D:');
+    const name = VFS.uniqueName(drive.id, 'Приёмка ORION');
+    S.intakePath = pj('D:', name);
+    const source = SV.dir(this.path('Исходники'));
+    for (const [file, content] of Object.entries(LAB_FILES)) {
+      const ext = file.split('.').pop();
+      const node = this.makeFile(source, file, ext === 'txt' ? 'text' : ext, content);
+      node.tag = 'intake_source_' + file;
+    }
+    const sheets = SV.dir(this.path('Досье', 'Листы'));
+    this.allSheets.forEach(sheet => this.makeFile(sheets, sheet.file, 'text', this.template(sheet)));
+  },
+  sheetNode(sheet) { return P(this.path('Досье', 'Листы', sheet.file)); },
+  issues(sheet, node) {
+    const lines = String(node?.content ?? '').split(/\r?\n/);
+    return sheet.fields.filter(([key, expected]) => {
+      const values = lines.map(s => s.split('=')).filter(parts => parts.length === 2 && parts[0].trim().toLowerCase() === key.toLowerCase());
+      if (node?.fmt !== 'text' || values.length !== 1) return true;
+      const v = values[0][1].trim();
+      if (typeof expected === 'number') {
+        const numeric = v.replace(/(?<=\d)[ \u00a0\u202f](?=\d)/g, '').replace(',', '.');
+        return !/^\d+(?:\.\d+)?$/.test(numeric) || Number(numeric) !== expected;
+      }
+      return v.replace(/\s+/g, '').toUpperCase() !== expected.toUpperCase();
+    });
+  },
+  sheetTask(sheet) {
+    const measure = MEASURE_SHEETS.includes(sheet);
+    const reference = sheet === LAB_DIAGNOSIS ? ['Досье', 'Улики', 'Сравнение.txt'] : ['Исходники', measure ? 'Стенд.txt' : 'Протокол.txt'];
+    return {
+      id: 'intake_' + sheet.id, title: sheet.title, lesson: sheet.lesson, xp: 45,
+      get desc() { return esc(sheet.prompt) + '<br><br>Впиши ответы после знаков <code>=</code> в лист <code>' + esc(sheet.file) + '</code>. Сохрани его в Блокноте (Ctrl+S). Исходники лежат в <code>' + esc(Intake.path('Исходники')) + '</code>.'; },
+      reference: {
+        label: sheet === LAB_DIAGNOSIS ? 'Открыть сравнение' : measure ? 'Открыть паспорт стенда' : 'Открыть протокол',
+        run() {
+          const path = Intake.path(...reference);
+          const node = P(path);
+          if (node?.type === 'file') Apps.notepad.launch(node.id);
+          else Dialog.error('Файл отсутствует: ' + path + '. Проверь Корзину и исходное расположение.');
+        }
+      },
+      short: 'Заполни и сохрани ' + sheet.file + ' в папке Досье\\Листы.',
+      action: { label: 'Открыть рабочий лист', run() {
+        const existing = Intake.sheetNode(sheet);
+        const folder = SV.dir(Intake.path('Досье', 'Листы'));
+        if (!folder?.id || (existing && existing.type !== 'file')) return Dialog.error('Проверь папку Досье\\Листы и имя рабочего листа.');
+        const node = existing || Intake.makeFile(folder, sheet.file, 'text', Intake.template(sheet));
+        Apps.notepad.launch(node.id);
+      } },
+      check: () => !Intake.issues(sheet, Intake.sheetNode(sheet)).length,
+      feedback() {
+        const missing = Intake.issues(sheet, Intake.sheetNode(sheet));
+        return 'Верно полей: ' + (sheet.fields.length - missing.length) + ' из ' + sheet.fields.length + (missing.length ? '. Проверь поле «' + esc(missing[0][0]) + '».' : '.');
+      },
+      hints: sheet.hints, solution: sheet.hints[2],
+      solve() {
+        const folder = SV.dir(Intake.path('Досье', 'Листы'));
+        const node = Intake.sheetNode(sheet) || Intake.makeFile(folder, sheet.file, 'text', '');
+        VFS.write(node.id, Intake.template(sheet, true));
+      }
+    };
+  }
+};
+
+// ==== 11_intake_chapters.js ====
+const INTAKE_SAMPLES = ['B.log', 'До.ini', 'После.ini'];
+const DIFF_REPORT = 'Строка 3\n  < reserve_kib=4\n  > reserve_kib=8';
+
+function intakeSourceOK(name) {
+  const file = P(Intake.path('Исходники', name));
+  return file?.type === 'file' && file.content === LAB_FILES[name];
+}
+function intakeCopyOK(file, name) {
+  const ext = name.split('.').pop();
+  return file?.type === 'file' && file.fmt === ext && file.content === LAB_FILES[name];
+}
+function intakeDiffOK(file) {
+  if (file?.fmt !== 'text') return false;
+  const norm = s => String(s).split(/\r?\n/).map(line => line.trim()).join('\n').trim();
+  return norm(file.content) === norm(DIFF_REPORT);
+}
+
+function archiveIssue() {
+  const archive = P(Intake.path('Досье.zip'));
+  if (archive?.fmt !== 'zip' || !Array.isArray(archive.content?.entries)) return 'Рядом с папкой Досье нужен файл Досье.zip.';
+  const entries = archive.content.entries;
+  if (entries.length !== 1 || entries[0].type !== 'folder' || entries[0].name.toLowerCase() !== 'досье') return 'Сожми саму папку Досье целиком.';
+  const children = entries[0].children || [];
+  const find = (list, name) => list.find(n => n.name.toLowerCase() === name.toLowerCase());
+  const sheets = find(children, 'Листы')?.children || [];
+  for (const sheet of Intake.allSheets) {
+    const issues = Intake.issues(sheet, find(sheets, sheet.file));
+    if (issues.length) return 'В архиве проверь ' + sheet.file + ', поле «' + issues[0][0] + '». После исправления собери архив заново.';
+  }
+  const evidence = find(children, 'Улики')?.children || [];
+  for (const name of INTAKE_SAMPLES) {
+    if (!intakeCopyOK(find(evidence, name), name)) return 'В архивной папке Улики проверь ' + name + '.';
+    if (!intakeSourceOK(name)) return 'Верни исходный файл ' + name + ' в папку Исходники.';
+  }
+  if (!intakeDiffOK(find(evidence, 'Сравнение.txt'))) return 'В архивную папку Улики нужен текст сравнения двух профилей.';
+  if (evidence.length !== 4 || sheets.length !== Intake.allSheets.length || children.length !== 2) return 'Проверь состав Досье: только Листы и Улики, без лишних экземпляров.';
+  return '';
+}
+
+const terminalAction = { label: 'Открыть терминал в папке приёмки', run: () => Apps.terminal.launch(P(Intake.path())?.id) };
+const evidencePath = name => Intake.path('Досье', 'Улики', name);
+function sampleTask(id, title, prompt, names, hints) {
+  return {
+    id, title, desc: prompt, xp: 45, action: terminalAction, hints, solution: hints[2],
+    check: () => names.every(n => intakeSourceOK(n) && intakeCopyOK(P(evidencePath(n)), n)),
+    feedback: () => 'Подходящих копий с сохранённым оригиналом: ' + names.filter(n => intakeSourceOK(n) && intakeCopyOK(P(evidencePath(n)), n)).length + ' из ' + names.length + '.',
+    solve: () => {
+      const dest = SV.dir(Intake.path('Досье', 'Улики'));
+      for (const name of names) {
+        const src = P(Intake.path('Исходники', name)), prior = VFS.childByName(dest.id, name);
+        if (prior) VFS.purge(prior.id);
+        if (src) VFS.clone(src.id, dest.id, name);
+      }
+    }
+  };
+}
+
+CHAPTERS.push(
+  {
+    title: 'Телеметрия ORION', intro: 'Игра запустилась. Для демонстрационного стенда осталась приёмка: инженер прислал параметры одного сеанса. Рассчитай, что поместится на карту и сколько займёт передача по радио.',
+    skills: 'Биты и байты · объём изображения и звука · ёмкость и скорость передачи',
+    tasks: MEASURE_SHEETS.map(sheet => Intake.sheetTask(sheet))
+  },
+  {
+    title: 'Байты бортового журнала', intro: 'Оператор ищет пакет своего сеанса. В заявке числа десятичные, на индикаторе двоичные, а регистратор пишет шестнадцатеричные. Подготовь значения для отбора записи.',
+    skills: 'Перевод между основаниями 2, 10 и 16 · разряды и флаги · контрольная сумма',
+    tasks: RADIX_SHEETS.map(sheet => Intake.sheetTask(sheet))
+  },
+  {
+    title: 'Приёмка и сдача досье', intro: 'Три пакета похожи, а после обновления на карте внезапно кончилось место. Найди нужный пакет, сравни два профиля и передай инженеру архив с доказательствами.',
+    skills: 'Пути и маски в CMD · копирование · построчное сравнение · проверка архивного снимка',
+    tasks: [
+      {
+        id: 'intake_folder', title: 'Подготовь каталог улик', lesson: 'terminal', xp: 30, action: terminalAction,
+        desc: 'Открой терминал кнопкой ниже. Введи <code>dir</code>, найди Досье и перейди туда через <code>cd</code>. Посмотри, где хранятся рабочие листы, затем создай рядом с ними папку <b>Улики</b>. Для следующего задания кнопка откроет новую консоль в папке приёмки.',
+        check: () => P(Intake.path('Досье', 'Улики'))?.type === 'folder',
+        hints: ['dir показывает содержимое текущей папки.', 'cd Досье переводит в папку с листами.', 'В папке приёмки выполни по одной команде: cd Досье, затем mkdir Улики.'],
+        solution: 'cd Досье → mkdir Улики', solve: () => SV.dir(Intake.path('Досье', 'Улики'))
+      },
+      sampleTask('intake_packet', 'Отбери запись нужного сеанса',
+        'Из папки приёмки перейди в <code>Исходники</code>. Найди журналы маской <code>dir *.log</code> и прочитай их через <code>type</code>. Сопоставь номер сеанса и контрольный байт с листами 08 и 09. Скопируй подходящий журнал в <code>Досье\\Улики</code> под исходным именем. В архив попадёт ровно один журнал.',
+        ['B.log'], ['Одна запись относится к соседнему сеансу. У другой ошибка в контрольном байте.', 'В нужной записи session=4B и check=2E.', 'Из Исходников: copy B.log ..\\Досье\\Улики']),
+      sampleTask('intake_profiles', 'Сохрани обе версии профиля',
+        'В Исходниках есть настройки до и после обновления. Найди их маской <code>*.ini</code>. Скопируй обе версии в <code>Досье\\Улики</code> с исходными именами. У инженера должны остаться и оригиналы, и рабочие копии.',
+        ['До.ini', 'После.ini'], ['Команда dir принимает маску имени.', 'Из Исходников путь к папке улик начинается с двух точек.', 'Из Исходников: copy До.ini ..\\Досье\\Улики и затем copy После.ini ..\\Досье\\Улики.']),
+      {
+        id: 'intake_diff', title: 'Зафиксируй различие в настройках', xp: 45, action: terminalAction,
+        desc: 'Перейди в <code>Досье\\Улики</code>. Сравни рабочие копии командой <code>fc</code>, сначала старую версию, затем новую. Направь вывод в файл <code>Сравнение.txt</code> с помощью <code>&gt;</code>. Прочитай файл через <code>type</code> и найди номер изменившейся строки.',
+        check: () => intakeDiffOK(P(evidencePath('Сравнение.txt'))),
+        hints: ['fc сравнивает строки двух файлов по порядку.', 'После имён файлов поставь пробел, знак > и имя нового отчёта.', 'Из папки Улики: fc До.ini После.ini > Сравнение.txt'],
+        solution: 'cd Досье\\Улики → fc До.ini После.ini > Сравнение.txt',
+        solve: () => {
+          const dest = SV.dir(Intake.path('Досье', 'Улики'));
+          const node = P(evidencePath('Сравнение.txt')) || Intake.makeFile(dest, 'Сравнение.txt', 'text', '');
+          VFS.write(node.id, DIFF_REPORT);
+        }
+      },
+      Intake.sheetTask(LAB_DIAGNOSIS),
+      {
+        id: 'intake_zip', title: 'Передай досье на приёмку', xp: 100,
+        get desc() { return 'В Проводнике открой <code>' + esc(Intake.path()) + '</code>. В папке Досье должны быть только Листы (десять заполненных листов) и Улики (журнал нужного сеанса, два профиля и Сравнение.txt). Сожми всю папку Досье в ZIP. Оставь <b>Досье.zip</b> рядом с ней. Приёмка читает файлы внутри архива.'; },
+        action: { label: 'Открыть папку приёмки', run: () => Apps.explorer.launch(P(Intake.path())?.id) },
+        check: () => !archiveIssue(), feedback: () => esc(archiveIssue()),
+        hints: ['Открой Досье и сверь обе вложенные папки с заданием.', 'Вернись на уровень выше. Вызови контекстное меню самой папки Досье.', 'ПКМ по Досье → Сжать в ZIP-файл. Если исправляешь лист после сжатия, убери старый ZIP и сожми папку заново.'],
+        solution: 'Сжать папку Досье с десятью заполненными листами и четырьмя уликами в Досье.zip рядом с исходной папкой.',
+        solve: () => {
+          const old = P(Intake.path('Досье.zip'));
+          if (old) VFS.trash(old.id);
+          FileOps.compress([P(Intake.path('Досье')).id], P(Intake.path()).id, 'Досье.zip');
+        }
+      }
+    ]
+  }
+);
+
 // ==== 12_quest.js ====
 /* ============ ДВИЖОК РАССЛЕДОВАНИЯ ============ */
 const TASKS = [];
@@ -4771,7 +5285,10 @@ const Quest = {
     Store.save();
     const next = this.cur();
     if (!bulk) {
-      if (!next) { this.renderWidget(); Bus.emit('quest'); return; }
+      if (!next) {
+        this.chapterDone(t.ch); this.renderWidget(); Bus.emit('quest');
+        Game.finale(); return;
+      }
       if (next.ch !== t.ch) { this.chapterDone(t.ch); setTimeout(() => this.showChapter(next.ch, t.ch), 1200); }
       else setTimeout(() => this.activate(next), 600);
     }
@@ -5047,7 +5564,7 @@ registerApp('detective', {
           body.innerHTML = `<div class="mcard"><div class="ch">Глава ${t.ch + 1} · ${esc(ch.title)} · задание ${ct.indexOf(t) + 1} из ${ct.length}</div><h3>${esc(t.title)}</h3>
             <div class="desc">${t.desc}</div>
             ${lessonPending ? `<div class="fb">📘 Перед этим заданием — короткий урок «${esc(LESSONS[t.lesson].title)}». <button class="btn sm pri ls">Открыть урок</button></div>` : ''}
-            ${t.action ? `<div style="margin-top:12px"><button class="btn pri act">${esc(t.action.label)}</button></div>` : ''}
+            ${t.action ? `<div class="task-actions"><button class="btn pri act">${esc(t.action.label)}</button>${t.reference ? `<button class="btn ref">${esc(t.reference.label)}</button>` : ''}</div>` : ''}
             ${extra}
             <div class="fb-slot">${msg ? `<div class="fb ${msg.ok ? '' : 'warn'}">${msg.html}</div>` : fb ? `<div class="fb ${fb.warn ? 'warn' : ''}">${fb.html}</div>` : ''}</div>
             <div class="hints"><span class="hl">Подсказки:</span>${[0, 1, 2].map(i => `<button class="btn sm hb" data-i="${i}" ${i > used ? 'disabled' : ''}>${i < used ? '✓ ' : ''}${['Намёк', 'Подробнее', 'Решение'][i]}${i >= used ? ` (−${cost[i]} XP)` : ''}</button>`).join('')}${t.lesson ? `<button class="btn sm ls2" style="margin-left:auto">📘 Урок</button>` : ''}</div>
@@ -5056,6 +5573,7 @@ registerApp('detective', {
           const ls = () => Lessons.open(t.lesson, () => { Quest.recheck(); render(); });
           if ($('.ls', body)) $('.ls', body).onclick = ls;
           if ($('.ls2', body)) $('.ls2', body).onclick = ls;
+          if ($('.ref', body)) $('.ref', body).onclick = () => t.reference.run();
           if ($('.act', body)) $('.act', body).onclick = () => t.action.run();
           $$('.hb', body).forEach(e => e.onclick = async () => {
             const i = +e.dataset.i; if (i < used) return;
@@ -5276,6 +5794,7 @@ const Game = {
 
   finale(score) {
     S.orionScore = Math.max(S.orionScore || 0, score || 0);
+    if (Quest.cur()) { Store.save(); Apps.detective.launch(); return; }
     const first = !S.finished;
     S.finished = true; if (first) S.finishedAt = Date.now();
     Quest.checkAch(); Store.saveNow();
@@ -5293,10 +5812,10 @@ const Game = {
       <div class="grid"><div><b>${S.xp}</b><small>опыт (XP)</small></div><div><b>${done}/${TASKS.length}</b><small>заданий</small></div><div><b>${S.clues.length}/${Object.keys(CLUES).length}</b><small>улик</small></div><div><b>${fmtDur(S.playMs).replace(/ \d+ с$/, '')}</b><small>время</small></div>
       <div><b>${hints}</b><small>подсказок</small></div><div><b>${S.errors.length}</b><small>ошибок исправлено</small></div><div><b>${Object.keys(S.ach).length}/${ACHIEVEMENTS.length}</b><small>достижений</small></div><div><b>${Object.keys(S.secrets).length}/${SECRETS.length}</b><small>секретов</small></div></div>
       <div class="story"><b>Что произошло на самом деле.</b> Вечером 26.11 Максим сделал резервную копию проекта и заметил, что новый NexusUpdater 2.3 ведёт себя странно. В 23:10 апдейтер на его компьютере обновился, и в настройках исказился путь: <code>Project</code> вместо <code>Projects</code>. Ночью в 02:00 программа не нашла папку проекта, свалила ресурсы во временную папку, удалила движок и уровни, а журнал ошибки отправила в Корзину. Вы нашли улики, восстановили проект из правильного бэкапа и сделали новую резервную копию.${S.orionScore ? ` Рекорд в ORION: <b>${S.orionScore}</b> очков.` : ''}</div>
-      <div class="story"><b>Чему вы научились:</b> файлы и папки, диски и пути, размеры (Б, КБ, МБ, ГБ), расширения и сопоставление программ, копирование, перемещение, переименование и удаление, Корзина, горячие клавиши, поиск, скрытые и системные файлы, архивы и сжатие, резервное копирование.</div>
+      <div class="story"><b>Чему вы научились:</b> файлы и папки, диски и пути, размеры (Б, КБ, МБ, ГБ), расширения и сопоставление программ, копирование, перемещение, переименование и удаление, Корзина, горячие клавиши, поиск, скрытые и системные файлы, архивы и сжатие, резервное копирование, расчёт объёма и скорости, двоичная и шестнадцатеричная запись, работа в командной строке.</div>
       <div class="achl">${ACHIEVEMENTS.filter(a => S.ach[a.id]).map(a => `<span>${a.em} ${esc(a.t)}</span>`).join('')}</div>
       <button class="btn pri back" style="height:38px;padding:0 22px">Вернуться на рабочий стол</button> <button class="btn again" style="height:38px;padding:0 22px">Начать заново</button>
-      <p style="opacity:.55;font-size:12px;margin-top:16px">Следующий урок: командная строка (CMD) — управляем компьютером текстовыми командами.</p></div></div>`);
+      </div></div>`);
     $('#os').appendChild(el);
     Snd.startup();
     $('.back', el).onclick = () => el.remove();
@@ -5357,7 +5876,7 @@ registerApp('orion', {
           S.orionScore = Math.max(S.orionScore || 0, st.score); Quest.checkAch(); Store.save();
           ov.style.display = 'grid';
           ov.innerHTML = `<div><h1>${won ? 'ПОБЕДА' : 'КОРАБЛЬ ПОТЕРЯН'}</h1><p>${won ? 'Пожиратель звёзд повержен, звезда спасена!' : 'Не беда — презентацию это не испортит.'}<br>Счёт: <b>${st.score}</b> · рекорд: <b>${S.orionScore}</b></p>
-            <button class="btn again" style="height:38px;padding:0 20px">↻ Ещё раз</button> <button class="btn pri fin" style="height:38px;padding:0 22px">${S.finished ? 'Итоги расследования' : 'Завершить расследование →'}</button></div>`;
+            <button class="btn again" style="height:38px;padding:0 20px">↻ Ещё раз</button> <button class="btn pri fin" style="height:38px;padding:0 22px">${Quest.cur() ? 'Продолжить расследование →' : 'Итоги расследования'}</button></div>`;
           $('.again', ov).onclick = start;
           $('.fin', ov).onclick = () => { w.close(); Game.finale(st.score); };
         };
@@ -5507,6 +6026,7 @@ registerApp('teacher', {
                 <label style="font-size:12px;display:flex;gap:6px;align-items:center">Сложность: <select class="inp df" style="height:26px">${Object.entries(DIFF).map(([k, d]) => `<option value="${k}" ${S.player.difficulty === k ? 'selected' : ''}>${d.name}</option>`).join('')}</select></label>
                 <button class="btn sm reset" style="margin-left:auto;color:#c42b1c">⟲ Полный сброс</button></div>
                 <p style="font-size:11.5px;color:#777;margin-top:8px">Переход к главе вперёд автоматически выполняет все предыдущие задания (включая файловые операции). Переход назад сбрасывает отметки, но не возвращает файлы. Секретное слово из пасхалки разработчиков: <b>КОМЕТА</b>.</p></div>
+              <div class="sec"><h3>План занятия на 90 минут</h3><p>0–30 мин · расследование и восстановление ORION (главы 1–7).<br>30–55 мин · расчёты по паспорту стенда (глава 8).<br>55–70 мин · расшифровка пакета (глава 9).<br>70–90 мин · работа в CMD, проверка архива и разбор причины отказа (глава 10).</p></div>
               <div class="sec"><h3>Задания</h3><table><tr><th>#</th><th>Задание</th><th>Статус</th><th>Подсказки</th><th>Ошибки</th><th></th></tr>
               ${CHAPTERS.map((c, ci) => `<tr class="chrow"><td colspan="6">Глава ${ci + 1}. ${esc(c.title)}</td></tr>` + Quest.chTasks(ci).map(t => { const i = TASKS.indexOf(t), d = S.progress.done[t.id]; const errs = S.errors.filter(e => e.task === t.id).length; return `<tr><td>${i + 1}</td><td>${esc(t.title)}${open[t.id] ? `<div class="sol"><b>Решение:</b> ${esc(t.solution || '')}</div>` : ''}</td><td class="${d ? (d.auto ? 's-auto' : 's-done') : t === cur ? 's-cur' : ''}">${d ? (d.auto ? 'засчитано' : '✓ ' + fmtTime(d.at)) : t === cur ? '▶ сейчас' : '—'}</td><td>${S.hints[t.id] || 0}/3</td><td>${errs || ''}</td><td style="white-space:nowrap"><button class="btn sm so" data-id="${t.id}">${open[t.id] ? 'Скрыть' : 'Решение'}</button> <button class="btn sm rw" data-i="${i}" title="Сделать это задание текущим">↩</button></td></tr>`; }).join('')).join('')}</table></div>
               <div class="sec"><h3>Журнал ошибок (${S.errors.length})</h3><div class="errs">${S.errors.slice().reverse().slice(0, 80).map(e => `<div>${fmtDate(e.at)} · ${e.ch != null ? 'гл. ' + (e.ch + 1) + ' · ' : ''}${esc(e.msg)}</div>`).join('') || '<i>Ошибок нет</i>'}</div></div>
@@ -5596,8 +6116,10 @@ const Boot = {
       else {
         const name = (nm.value || '').trim().replace(/[<>]/g, '') || 'Агент';
         S = freshState(); S.player.name = name; S.player.difficulty = diff;
-        buildFS(); Store.saveNow();
+        buildFS();
       }
+      Intake.prepare();
+      Store.saveNow();
       host.classList.add('gone'); host.style.transition = 'opacity .5s'; host.style.opacity = '0';
       setTimeout(() => host.remove(), 500);
       this.initOS(!saved);

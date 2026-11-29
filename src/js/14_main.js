@@ -66,8 +66,10 @@ const Boot = {
       else {
         const name = (nm.value || '').trim().replace(/[<>]/g, '') || 'Агент';
         S = freshState(); S.player.name = name; S.player.difficulty = diff;
-        buildFS(); Store.saveNow();
+        buildFS();
       }
+      Intake.prepare();
+      Store.saveNow();
       host.classList.add('gone'); host.style.transition = 'opacity .5s'; host.style.opacity = '0';
       setTimeout(() => host.remove(), 500);
       this.initOS(!saved);

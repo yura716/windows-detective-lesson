@@ -16,16 +16,29 @@ const LESSONS = {
   sizes: {
     title: 'Диски и размеры файлов', em: '💽', pages: [
       { h: 'Локальные диски', html: `<p>Файлы хранятся на <b>накопителях</b> — жёстких дисках (HDD) и SSD. Windows даёт каждому разделу <b>букву</b>:</p><ul><li><b>C:</b> — системный диск. Здесь живут Windows, программы и папки пользователей.</li><li><b>D:</b> — обычно диск для данных: проекты, фото, видео.</li></ul><p>Буквы A: и B: исторически занимали дисководы для дискет, поэтому жёсткие диски начинаются с C:.</p><div class="box">Если открыть <b>свойства диска</b>, Windows покажет, сколько места занято и сколько свободно.</div>` },
-      { h: 'Единицы измерения', html: `<table><tr><th>Единица</th><th>Сколько это</th><th>Пример</th></tr><tr><td>1 байт</td><td>8 бит</td><td>одна буква</td></tr><tr><td>1 КБ (килобайт)</td><td>1024 байта</td><td>полстраницы текста</td></tr><tr><td>1 МБ (мегабайт)</td><td>1024 КБ</td><td>фото в соцсети, минута MP3</td></tr><tr><td>1 ГБ (гигабайт)</td><td>1024 МБ</td><td>фильм, большая игра — десятки ГБ</td></tr><tr><td>1 ТБ (терабайт)</td><td>1024 ГБ</td><td>целый жёсткий диск</td></tr></table>
+      { h: 'Единицы измерения', html: `<table><tr><th>Единица</th><th>Сколько это</th><th>Пример</th></tr><tr><td>1 байт</td><td>8 бит</td><td>один символ ASCII</td></tr><tr><td>1 КиБ (в Проводнике «КБ»)</td><td>1024 байта</td><td>полстраницы текста</td></tr><tr><td>1 МиБ (в Проводнике «МБ»)</td><td>1024 КиБ</td><td>фото в соцсети, минута MP3</td></tr><tr><td>1 ГиБ (в Проводнике «ГБ»)</td><td>1024 МиБ</td><td>фильм, большая игра — десятки ГБ</td></tr><tr><td>1 ТиБ (в Проводнике «ТБ»)</td><td>1024 ГиБ</td><td>целый жёсткий диск</td></tr></table>
         <div class="demo"><div class="demo-h">Переводчик единиц</div><div style="display:flex;gap:8px;align-items:center"><input class="inp" id="lz-v" type="number" value="3" style="width:120px"><select class="inp" id="lz-u" style="width:110px"><option value="0">байт</option><option value="1">КБ</option><option value="2" selected>МБ</option><option value="3">ГБ</option></select></div><div class="sz-scale" id="lz-out"></div></div>`, mount: el => {
         const upd = () => { const v = +$('#lz-v', el).value || 0, u = +$('#lz-u', el).value; const b = v * Math.pow(1024, u); $('#lz-out', el).innerHTML = ['байт', 'КБ', 'МБ', 'ГБ'].map((n, i) => { const x = b / Math.pow(1024, i); return `<div class="row"><b style="width:50px">${n}</b><span>${x >= 1e6 ? fmtNum(x) : (Math.round(x * 1000) / 1000).toString().replace('.', ',')}</span></div>`; }).join(''); };
         $('#lz-v', el).oninput = upd; $('#lz-u', el).onchange = upd; upd();
       } },
-      { h: 'Сравни на глаз', html: `<p>Нажимай на объекты: полоска показывает размер в <b>логарифмическом</b> масштабе (каждое деление — в 1000 раз больше).</p><div class="demo"><div style="display:flex;gap:6px;flex-wrap:wrap" id="lz-btn"></div><div class="sz-scale" id="lz-bars" style="margin-top:12px"></div></div><div class="box">🕵️ <b>Практика:</b> открой свойства диска <b>D:</b> (правая кнопка мыши → «Свойства»).</div>`, mount: el => {
-        const items = [['Буква', 1], ['СМС', 140], ['Страница текста', 2000], ['Фото', 3e6], ['Песня MP3', 5e6], ['Трейлер ORION', 186 * MB], ['Фильм', 2 * GB], ['Игра', 60 * GB]];
-        const shown = new Set([0, 3]);
-        const draw = () => { $('#lz-bars', el).innerHTML = items.filter((_, i) => shown.has(i)).map(([n, b]) => `<div class="row"><span style="width:130px">${n}</span><div class="bar" style="width:${Math.max(4, Math.log10(b) / Math.log10(60 * GB) * 360)}px"></div><span>${fmtSize(b)}</span></div>`).join(''); };
-        items.forEach(([n], i) => { const bt = h(`<button class="btn sm">${n}</button>`); bt.onclick = () => { shown.has(i) ? shown.delete(i) : shown.add(i); draw(); }; $('#lz-btn', el).appendChild(bt); });
+      { h: 'Сравни на глаз', html: `<p>Выбери файлы для сравнения. Самый большой из выбранных занимает всю шкалу. Файл вдвое меньше займёт половину той же длины.</p><div class="demo"><div class="size-choices" id="lz-btn"></div><div class="sz-scale" id="lz-bars" aria-live="polite"></div></div><div class="box">Если маленькая полоска тоньше пикселя, смотри подпись с размером. Убери крупные файлы, чтобы рассмотреть мелкие. Затем открой свойства виртуального диска D:.</div>`, mount: el => {
+        const items = [['Буква ASCII', 1], ['СМС', 140], ['Страница текста', 2000], ['Фото', 3 * MB], ['Песня MP3', 5 * MB], ['Трейлер ORION', 186 * MB], ['Фильм', 2 * GB], ['Игра', 60 * GB]];
+        const shown = new Set([1, 7]);
+        const bars = $('#lz-bars', el);
+        function draw() {
+          const selected = items.filter((_, i) => shown.has(i));
+          if (!selected.length) { bars.textContent = 'Выбери хотя бы один файл.'; return; }
+          const max = Math.max(...selected.map(item => item[1]));
+          bars.innerHTML = selected.map(([name, bytes]) => `<div class="size-row"><span>${name}</span><div class="size-track"><i style="width:${bytes / max * 100}%"></i></div><span>${fmtSize(bytes)}</span></div>`).join('') + `<div class="size-row size-axis"><span></span><div><span>0</span><span>${fmtSize(max)}</span></div></div>`;
+        }
+        items.forEach(([name], i) => {
+          const button = h(`<button class="btn sm" aria-pressed="${shown.has(i)}">${name}</button>`);
+          button.onclick = () => {
+            if (shown.has(i)) shown.delete(i); else shown.add(i);
+            button.setAttribute('aria-pressed', String(shown.has(i))); draw();
+          };
+          $('#lz-btn', el).appendChild(button);
+        });
         draw();
       } }
     ]

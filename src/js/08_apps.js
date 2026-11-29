@@ -410,7 +410,7 @@ function runExe(n) {
     case 'archiver': return Apps.archiver.launch();
     case 'notepad': return Apps.notepad.launch();
     case 'explorer': return Apps.explorer.launch();
-    case 'cmd': return openConsole('Командная строка', async (out) => { await out('Microsoft Windows [Version 10.0.26100]', '', 20); await out('(c) Корпорация Майкрософт (Microsoft Corporation). Все права защищены.', '', 20); await out(''); await out('Командная строка (CMD) — тема следующего урока!', 'y'); await out('В ней компьютером управляют текстовыми командами: dir, cd, copy, del...', 'c'); });
+    case 'cmd': return Apps.terminal.launch();
     case 'calc': return Dialog.alert('Калькулятор недоступен в учебной копии компьютера.', { title: 'Калькулятор' });
     case 'updater': return Dialog.show({ title: 'NexusUpdater 2.3', icon: 'warn', head: 'Последнее обновление завершено с ошибками', text: 'Код ошибки: 0x80070003 (путь не найден).\nПовторный запуск отключён администратором.', note: '🕵️ Детектив не перезапускает подозрительную программу, пока не выяснил, почему она сломалась.' });
     case 'setup': case 'installer': return Dialog.show({ title: 'Контроль учётных записей', icon: 'shield', head: 'Разрешить этому приложению вносить изменения на вашем устройстве?', text: `${n.name}\nИздатель: неизвестен`, note: '⚠️ <b>EXE</b> — это программа: она может делать с компьютером что угодно. Запускай только файлы из надёжных источников. В учебной копии установка отключена.', buttons: [{ t: 'Нет', v: 'n', pri: true }, { t: 'Да', v: 'y' }] }).then(v => { if (v === 'y') Dialog.alert('Установка отключена в учебной копии компьютера.', { title: 'Установщик' }); });
